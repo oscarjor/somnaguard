@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "somnaguard"
-version = "0.1.0"
+version = "0.2.0"
 description = "Verified wake/sleep continual learning kernel with anti-reward-hacking defenses for autonomous AI agents."
 readme = "README.md"
 license = { text = "MIT" }
@@ -41,10 +41,14 @@ dev = [
   "ruff>=0.6",
   "mypy>=1.10",
 ]
-# Track B (v0.2): Apple Silicon MLX Orthogonal-LoRA backend placeholder.
-# Core and Track A run with zero GPU / MLX dependencies.
+# Track B (v0.2): Apple Silicon MLX Orthogonal-LoRA backend & optional plotting.
+# Core and CPU subspace engine run with zero GPU / MLX / matplotlib dependencies.
 mlx = [
-  "mlx>=0.20; sys_platform == 'darwin' and platform_machine == 'arm64'",
+  "mlx>=0.20",
+  "mlx-lm>=0.20",
+]
+plot = [
+  "matplotlib>=3.9",
 ]
 
 [project.scripts]
@@ -65,7 +69,7 @@ addopts = "-ra"
 [tool.ruff]
 target-version = "py311"
 line-length = 100
-src = ["src", "tests", "examples"]
+src = ["src", "tests", "examples", "scripts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]

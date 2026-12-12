@@ -1,13 +1,11 @@
-"""NREM consolidation backends: Track A (SkillRuleBackend) and Track B stub (OrthogonalLoRA)."""
+"""NREM consolidation backends: Track A (SkillRuleBackend) and Track B (OrthogonalLoRABackend)."""
 
 from __future__ import annotations
 
 import re
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from typing import Any, Literal
-
-from pydantic import BaseModel, Field
+from typing import Any
 
 from somnaguard.types import CandidateArtifact, ContrastPair, Episode, SkillRule
 
@@ -330,40 +328,14 @@ class SkillRuleBackend(ConsolidationBackend):
         return "\n".join(lines)
 
 
-class OrthogonalLoRAConfig(BaseModel):
-    """Configuration schema for Track B Orthogonal-LoRA weight consolidation (v0.2)."""
+from somnaguard.sleep.orthogonal_lora import (  # noqa: E402
+    OrthogonalLoRABackend,
+    OrthogonalLoRAConfig,
+)
 
-    base_model: str = "mlx-community/Qwen2.5-Coder-7B-Instruct-4bit"
-    runtime: Literal["mlx", "unsloth"] = "mlx"
-    rank: int = Field(default=8, ge=1)
-    alpha: float = Field(default=16.0, gt=0.0)
-    orthogonality_lambda: float = Field(default=0.1, ge=0.0)
-    dpo_beta: float = Field(default=0.1, gt=0.0)
-
-
-class OrthogonalLoRABackend(ConsolidationBackend):
-    """Track B weight-level consolidation stub (scheduled for v0.2)."""
-
-    backend_name: str = "orthogonal_lora_v02_stub"
-
-    def __init__(self, config: OrthogonalLoRAConfig | None = None) -> None:
-        self.config = config or OrthogonalLoRAConfig()
-
-    def consolidate_nrem(
-        self,
-        verified_episodes: Sequence[Episode],
-        replay_episodes: Sequence[Episode],
-        contrast_pairs: Sequence[ContrastPair],
-        *,
-        metadata: dict[str, Any] | None = None,
-    ) -> CandidateArtifact:
-        raise NotImplementedError("Track B (MLX/Unsloth O-LoRA) is scheduled for v0.2")
-
-    def get_active_artifact(self) -> CandidateArtifact | None:
-        raise NotImplementedError("Track B (MLX/Unsloth O-LoRA) is scheduled for v0.2")
-
-    def promote(self, candidate: CandidateArtifact) -> CandidateArtifact:
-        raise NotImplementedError("Track B (MLX/Unsloth O-LoRA) is scheduled for v0.2")
-
-    def rollback(self, version: int | None = None) -> CandidateArtifact | None:
-        raise NotImplementedError("Track B (MLX/Unsloth O-LoRA) is scheduled for v0.2")
+__all__ = [
+    "ConsolidationBackend",
+    "OrthogonalLoRABackend",
+    "OrthogonalLoRAConfig",
+    "SkillRuleBackend",
+]

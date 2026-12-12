@@ -60,7 +60,9 @@ class SomnaGuardOrchestrator:
         self.backend: ConsolidationBackend = backend or SkillRuleBackend()
         self.gatekeeper = gatekeeper or Gatekeeper(integrity_audit=self.integrity_audit)
         self.store = store or EpisodicStore(":memory:")
-        self.replay_memory = replay_memory or StratifiedReplayMemory()
+        self.replay_memory = (
+            replay_memory if replay_memory is not None else StratifiedReplayMemory()
+        )
         self.replay_sample_size = replay_sample_size
 
         self.short_term_buffer: list[Episode] = []

@@ -7,6 +7,12 @@ import json
 import sys
 from pathlib import Path
 
+from somnaguard.benchmarks.plotting import export_benchmark_png, render_benchmark_svg
+from somnaguard.benchmarks.suite import (
+    format_benchmark_table,
+    run_mlx_benchmark,
+    run_subspace_benchmark,
+)
 from somnaguard.demos.coding_evolution import run_coding_evolution_demo
 from somnaguard.demos.quant_invariants import run_quant_invariants_demo
 from somnaguard.storage.sqlite_store import EpisodicStore
@@ -51,6 +57,56 @@ def _cmd_stats(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_benchmark_run(args: argparse.Namespace) -> int:
+    try:
+        if args.mode == "subspace":
+            result = run_subspace_benchmark(cycles=args.cycles, seed=args.seed)
+        elif args.mode == "mlx":
+            result = run_mlx_benchmark(
+                model_id=args.model,
+                cycles=args.cycles,
+                seed=args.seed,
+                adapter_dir=Path(args.adapter_dir) if args.adapter_dir else None,
+                iters_per_cycle=args.iters_per_cycle,
+                live_llm_training=not args.metal_adapter_only,
+            )
+        else:
+            print(f"Unknown benchmark mode: {args.mode}", file=sys.stderr)
+            return 2
+    except (ImportError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+
+    if args.json:
+        print(result.model_dump_json(indent=2))
+    else:
+        print(format_benchmark_table(result))
+
+    if args.out:
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(result.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        if not args.json:
+            print(f"\nSaved JSON report : {out_path}")
+
+    if args.chart:
+        chart_path = Path(args.chart)
+        render_benchmark_svg(result, output_path=chart_path)
+        if not args.json:
+            print(f"Saved SVG chart   : {chart_path}")
+
+    if args.png:
+        try:
+            png_path = export_benchmark_png(result, Path(args.png))
+            if not args.json:
+                print(f"Saved PNG chart   : {png_path}")
+        except ImportError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level CLI argument parser."""
     parser = argparse.ArgumentParser(
@@ -84,6 +140,79 @@ def build_parser() -> argparse.ArgumentParser:
         help="Emit telemetry as JSON.",
     )
     stats_parser.set_defaults(func=_cmd_stats)
+
+    bench_parser = subparsers.add_parser(
+        "benchmark",
+        help="Run reproducible continual-learning & anti-reward-hacking benchmarks.",
+    )
+    bench_sub = bench_parser.add_subparsers(dest="benchmark_action", required=True)
+    bench_run = bench_sub.add_parser(
+        "run",
+        help="Execute the continual-learning benchmark (subspace or live Apple Silicon MLX).",
+    )
+    bench_run.add_argument(
+        "--mode",
+        choices=["subspace", "mlx"],
+        default="subspace",
+        help=(
+            "Benchmark mode: 'subspace' (deterministic mathematical O-LoRA 20-cycle suite) "
+            "or 'mlx' (live Apple Silicon MLX 4-bit QLoRA runner)."
+        ),
+    )
+    bench_run.add_argument(
+        "--cycles",
+        type=int,
+        default=20,
+        help="Number of sleep cycles to run (default: 20).",
+    )
+    bench_run.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Deterministic random seed (default: 42).",
+    )
+    bench_run.add_argument(
+        "--model",
+        default="mlx-community/Qwen2.5-Coder-3B-Instruct-4bit",
+        help="MLX 4-bit model ID for --mode mlx (default: Qwen2.5-Coder-3B-Instruct-4bit).",
+    )
+    bench_run.add_argument(
+        "--adapter-dir",
+        default=None,
+        help="Optional adapter checkpoint directory for --mode mlx.",
+    )
+    bench_run.add_argument(
+        "--iters-per-cycle",
+        type=int,
+        default=20,
+        help="LoRA training iterations per cycle for --mode mlx (default: 20).",
+    )
+    bench_run.add_argument(
+        "--metal-adapter-only",
+        action="store_true",
+        help="For --mode mlx, run Metal mx.array O-LoRA adapter updates without mlx_lm LLM weights.",
+    )
+    bench_run.add_argument(
+        "--out",
+        default=None,
+        help="Optional output path for the BenchmarkResult JSON report.",
+    )
+    bench_run.add_argument(
+        "--chart",
+        default=None,
+        help="Optional output path for the zero-dependency SVG chart.",
+    )
+    bench_run.add_argument(
+        "--png",
+        default=None,
+        help="Optional output path for a matplotlib PNG chart (requires somnaguard[plot]).",
+    )
+    bench_run.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit the full BenchmarkResult JSON to stdout.",
+    )
+    bench_run.set_defaults(func=_cmd_benchmark_run)
 
     return parser
 
