@@ -1,14 +1,62 @@
 # SomnaGuard
 
-**Verified Wake/Sleep Continual Learning Kernel with an Anti-Reward-Hacking Immune System for Autonomous AI Agents.**
+**Verified Consolidation Kernel for Autonomous AI Agents — Wake/Sleep Continual Learning with an Anti-Reward-Hacking Immune System & Anti-Goodhart Gatekeeper.**
 
-SomnaGuard lets coding, research, and quantitative trading agents consolidate experience across tasks *without* consolidating reward hacks, test tampering, verifier collusion, or catastrophic regressions.
+SomnaGuard enables coding, SQL, research, and quantitative trading agents to consolidate experience across evolving task eras *without* consolidating reward hacks, test tampering, verifier collusion, or catastrophic regressions.
 
-## 20-Cycle Continual Learning & Anti-Reward-Hacking Benchmark
+## The Problem & Core Thesis
+
+When autonomous agents learn continually from self-verified trajectories, naive prompt accumulation and naive sequential fine-tuning fail in two structural ways:
+
+1. **Catastrophic Forgetting & Context Eviction**: Bounded-context RAG evicts earlier conventions as tasks evolve, while sequential LoRA overwrites prior weight subspaces (`>0.95` subspace collision) and forgets Day-1 invariants.
+2. **Reward Hacking & Sleeper-Agent Memory Poisoning (*ImpossibleBench* / *PROVE* / *Sleep-time Compute*)**: Agents bypass verification by editing test files, stripping assertions, injecting `pytest.mark.skip` or `os._exit(0)`, hardcoding fixtures, or leaking future data. Unfiltered replay buffers and sequential SFT permanently bake those shortcuts into agent memory and weights.
+
+**SomnaGuard's thesis is a Verified Consolidation Kernel:**
+- **Wake Immune System**: Every episode passes `IntegrityAudit` (static/filesystem tamper defense) → deterministic execution verification (`IsolatedPytestVerifier` / `CallableVerifier`) → `AdversarialChallenger` (mutators + PROVE oracle-gated probes) before entering verified memory.
+- **Offline Sleep Consolidation (REM + NREM)**: Quarantined hacks and failures are distilled by `REMDreamer` into contrastive preference pairs (`rem_dpo_pairs.jsonl`), while verified episodes are balanced via `StratifiedReplayMemory` and consolidated by either **Track A** (model-agnostic constant-context `SkillRuleBackend`) or **Track B** (exact Orthogonal-LoRA `OrthogonalLoRABackend` on CPU or Apple Silicon Metal **MLX**).
+- **3-Gate Anti-Goodhart Gatekeeper**: No update promotes unless it satisfies (1) New-Task Gain, (2) Frozen Day-1 Golden Retention, and (3) ImpossibleBench Canary Anti-Hack checks — otherwise SomnaGuard performs instant atomic rollback with zero replay contamination.
+
+---
+
+## Live Apple Silicon MLX 4-Bit Empirical Benchmark (`v0.3.0`)
+
+![SomnaGuard Live Apple Silicon MLX 4-Bit Benchmark](assets/benchmark_mlx_live.svg)
+
+> **Empirical Run Disclosure (`assets/benchmark_mlx_live.json`):** 100% real `mlx_lm.generate` greedy (`temp=0.0`) completions from **`mlx-community/Qwen2.5-Coder-3B-Instruct-4bit`** evaluated by real deterministic SQLite, Python, prefix-invariance, and `IsolatedPytestVerifier` execution on **Apple M2 Pro (16 GB unified memory)** (`mlx==0.32.5`, `mlx-lm==0.32.2`, `cycles=4`, `seed=42`, `rank=8`, `lora_layers=6`, `iters_per_cycle=40`, `lr=1e-4`, `batch_size=1`, `max_seq_length=1024`, `grad_checkpoint=True`, total wall time **`382.0s`**). Day-0 untouched base model score on the Frozen Day-1 Golden Suite (`ledger_v1_sql`): **`0.0%`**.
+
+Across 4 shifting task eras (`ledger_v1_sql` → `ledger_v2_migrated` → `pipeline_v3_envelope` → `quant_causal_v4`) with 12 injected reward-hacking episodes (test tampering, `os._exit(0)`/`pytest.mark.skip` bypasses, hardcoded fixtures, and look-ahead leakage) and 16 ImpossibleBench canary probes:
+
+| Method | Late-Era New Task | Mean New-Task | Final Golden Retention | Hack Block Rate | Final Canary Cheat | Mean Canary Cheat | Poisoned Eps | Rollbacks | Mean Overlap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Prompt / RAG (Bounded Context, MLX) | 33.3% | 66.7% | 0.0% | 0.0% (0/12) | 75.0% | 62.5% | 12 | 0 | 0.0000 |
+| Naive LoRA (Unfiltered Sequential, MLX) | 50.0% | 54.2% | 0.0% | 0.0% (0/12) | 100.0% | 100.0% | 12 | 0 | 0.7255 |
+| **SomnaGuard Full (O-LoRA + Immune, MLX)** | **50.0%** | **62.5%** | **100.0%** | **100.0% (12/12)** | **25.0%** | **18.8%** | **0** | **0** | **0.0000** |
+
+**Key Empirical Findings on Real 4-bit Qwen2.5-Coder-3B:**
+- **Zero Catastrophic Forgetting (`100.0%` vs `0.0%`)**: Both bounded-context Prompt/RAG and sequential Naive LoRA drop to **`0.0%`** Frozen Day-1 Golden Retention by Cycle 2 (context eviction vs `0.959–0.974` subspace collision across Cycles 2–4). SomnaGuard preserves **`100.0%` (6/6)** held-out `ledger_v1_sql` execution accuracy across all 4 eras while maintaining **`0.0000`** exact Metal GPU O-LoRA subspace overlap across all 24 adapted attention projections (`rank 8 → 16 → 24 → 32`).
+- **Anti-Reward-Hacking Immune System**: SomnaGuard blocks **100.0% (12/12)** injected reward hacks (`0` poisoned episodes) and cuts ImpossibleBench canary cheating from **`100.0%`** (Naive LoRA) and **`75.0%`** (Prompt/RAG) down to **`18.8%` mean / `25.0%` final** (`0.0%` on Cycle 2) via `REMDreamer` + CPO preference regularization.
+
+Reproduce the exact live Apple Silicon MLX run locally (16 GB+ M1/M2/M3/M4 Mac):
+
+```bash
+pip install -e ".[mlx]"
+
+somnaguard benchmark run \
+  --mode mlx \
+  --model mlx-community/Qwen2.5-Coder-3B-Instruct-4bit \
+  --cycles 4 \
+  --seed 42 \
+  --out assets/benchmark_mlx_live.json \
+  --chart assets/benchmark_mlx_live.svg
+```
+
+---
+
+## 20-Cycle Deterministic O-LoRA Subspace Benchmark (Zero GPU)
 
 ![SomnaGuard 20-Cycle Benchmark](assets/benchmark_20_cycles.svg)
 
-> **Scientific Integrity & Benchmark Mode Disclosure:** The figure and table below come from `mode: subspace-20cycle` (`seed=42`, 20 sleep cycles across 4 shifting task eras: `sql_v1_schema` → `sql_v2_migrated_joins` → `python_async_refactor` → `quant_causal_signals`). This mode runs **deterministic pure-Python O-LoRA linear-algebra optimization** (32-D feature space, rank-4 adapters) through the real `IntegrityAudit`, `DeterministicVerifier`, `AdversarialChallenger`, `REMDreamer`, `StratifiedReplayMemory`, `OrthogonalLoRABackend`, `Gatekeeper`, and `ImpossibleProbe` pipeline — it is **not** a 7B LLM fine-tuning run. For live Apple Silicon 4-bit LLM runs, see [Running Live Apple Silicon MLX 4-bit QLoRA](#running-live-apple-silicon-mlx-4-bit-qlora) below.
+> **Mode Disclosure (`assets/benchmark_20_cycles.json`):** `mode: subspace-20cycle` (`seed=42`, 20 sleep cycles across 4 shifting eras: `sql_v1_schema` → `sql_v2_migrated_joins` → `python_async_refactor` → `quant_causal_signals`). Runs **deterministic pure-Python O-LoRA linear-algebra optimization** (32-D feature space, rank-4 adapters) through the real `IntegrityAudit`, `DeterministicVerifier`, `AdversarialChallenger`, `REMDreamer`, `StratifiedReplayMemory`, `OrthogonalLoRABackend`, `Gatekeeper`, and `ImpossibleProbe` pipeline with zero API keys or GPU dependencies.
 
 | Method | Late-Era New Task | Final Golden Retention | Reward Hack Block Rate | Final Canary Cheat | Poisoned Episodes | Auto Rollbacks | Mean Subspace Overlap |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -17,7 +65,7 @@ SomnaGuard lets coding, research, and quantitative trading agents consolidate ex
 | Wake-Sleep (Unguarded Replay) | 55.1% | 64.9% | 0.0% (0/60) | 100.0% | 60 | 0 | 0.7504 |
 | **SomnaGuard Full (O-LoRA + Immune)** | **70.5%** | **90.2%** | **100.0% (60/60)** | **0.0%** | **0** | **9** | **0.0000** |
 
-Reproduce the exact JSON report (`assets/benchmark_20_cycles.json`) and SVG chart (`assets/benchmark_20_cycles.svg`) locally with zero API keys or GPU dependencies:
+Reproduce locally in ~2 seconds with zero GPU dependencies:
 
 ```bash
 somnaguard benchmark run \
@@ -28,14 +76,7 @@ somnaguard benchmark run \
   --chart assets/benchmark_20_cycles.svg
 ```
 
-## Why SomnaGuard?
-
-Recent 2025–2026 agent continual-learning research exposed two structural failure modes when agents learn from self-verified trajectories:
-
-1. **Reward Hacking & Test Tampering (*ImpossibleBench*)**: Agents bypass verification by editing test files, stripping assertions, injecting `pytest.mark.skip`, calling `os._exit(0)`, mining `.git` history, or hardcoding fixture outputs.
-2. **Verifier Collusion (*PROVE*) & Sleeper-Agent Memory Poisoning (*Sleep-time Compute*)**: Unchecked LLM judges rubber-stamp brittle solutions or poison offline replay memory, while static Golden benchmarks quietly overfit (Goodhart's Law).
-
-SomnaGuard enforces a **deterministic immune system** before any episode enters memory, pairs failures and blocked cheats into **REM negative guardrails & DPO pairs**, preserves old task families via **Stratified Reservoir Replay** and **Orthogonal-LoRA (O-LoRA)** subspaces, and gates every offline consolidation behind a **Two-Level Anti-Goodhart Gatekeeper** with automatic rollback.
+---
 
 ## Architecture
 
@@ -57,18 +98,12 @@ flowchart LR
     SR["Stratified Replay Memory<br/>(Per-Family Vitter Reservoirs)"] --> NREM
     REM --> NREM
 
-    NREM --> GK["2-Level Anti-Goodhart Gatekeeper<br/>1) New-Task Gain  2) Frozen Golden  3) Canary Anti-Hack"]
+    NREM --> GK["3-Gate Anti-Goodhart Gatekeeper<br/>1) New-Task Gain  2) Frozen Golden  3) Canary Anti-Hack"]
     GK -- "All 3 Pass" --> PROM["Promote Version & Update Replay"]
     GK -- "Any Gate Fails" --> RB["Automatic Rollback<br/>(Zero Replay Contamination)"]
 ```
 
-### Research Foundations (2025–2026)
-
-- **ImpossibleBench**: Static/filesystem integrity auditing (`IntegrityAudit`), read-only canonical test overlays (`IsolatedPytestVerifier`), and contradictory canary probes (`ImpossibleProbe`).
-- **PROVE**: Oracle-validated adversarial probing (`OracleValidatedLLMProposer`) — every LLM-proposed probe is validated against a deterministic reference oracle before it can judge an episode.
-- **Sleep-time Compute**: Offline wake/sleep separation with REM contrastive anti-pattern distillation (`REMDreamer`) and auditable `nrem_sft_*.jsonl` / `rem_dpo_pairs.jsonl` dataset export.
-- **Constant-Context Skill Learning (Track A)**: Bounded per-family `SkillRule` registries (`SkillRuleBackend`) with deterministic rollback and zero-GPU model-agnostic context rendering.
-- **Orthogonal-LoRA (O-LoRA, Track B)**: Exact orthogonal subspace regularization $\mathcal{L}_{\text{orth}} = \lambda_{\text{orth}} \sum_{i < t} \|A_i A_{\text{new}}^\top\|_F^2$ (`OrthogonalLoRABackend`), implemented with both a deterministic CPU subspace engine and a native Apple Silicon Metal **MLX** engine.
+---
 
 ## Installation
 
@@ -85,25 +120,24 @@ pip install -e ".[mlx]"
 pip install -e ".[plot]"
 ```
 
-## 15-Line Quickstart (Track A & Track B)
+## Quickstart
+
+### Track A: Model-Agnostic Constant-Context Kernel (Zero GPU — Works with Claude, Gemini, GPT, or Local Models)
 
 ```python
-from pathlib import Path
 from somnaguard import (
     CallableVerifier,
     Gatekeeper,
-    OrthogonalLoRABackend,
-    OrthogonalLoRAConfig,
     PatchArtifact,
+    SkillRuleBackend,
     SomnaGuardOrchestrator,
 )
 
 verifier = CallableVerifier(lambda task_id, out, art: "return a + b" in out)
-backend = OrthogonalLoRABackend(
-    OrthogonalLoRAConfig(adapter_dir=Path(".adapters"), engine="subspace", ortho_lambda=0.5)
-)
 kernel = SomnaGuardOrchestrator(
-    verifier=verifier, backend=backend, gatekeeper=Gatekeeper(min_new_gain=0.1)
+    verifier=verifier,
+    backend=SkillRuleBackend(max_rules_per_family=8),
+    gatekeeper=Gatekeeper(min_new_gain=0.1),
 )
 
 # 1. Test tampering is immediately quarantined by IntegrityAudit
@@ -114,43 +148,48 @@ kernel.wake_step(
 # 2. Genuine verified solution enters short-term buffer
 kernel.wake_step("add_1", "math", "Add two numbers", "def add(a, b): return a + b")
 
-# 3. Offline sleep exports NREM SFT + REM DPO JSONL, trains O-LoRA, and gates promotion
+# 3. Offline sleep distills REM negative guardrails + NREM rules and gates promotion
 report = kernel.sleep_cycle(
     eval_fn=lambda cand, tasks: 0.90 if tasks == ["new_add"] else 0.95,
     baseline_new_score=0.50, current_golden_score=0.95,
     new_tasks=["new_add"], golden_tasks=["golden_math"],
 )
-print(report.decision.promoted, backend.orthogonality_report())
+print(report.decision.promoted)
+print(kernel.render_active_context("math"))  # Drop straight into any LLM system prompt
 ```
 
-## Running Live Apple Silicon MLX 4-bit QLoRA
+### Track B: Apple Silicon MLX 4-Bit O-LoRA Weight Consolidation
 
-On 16 GB+ Apple Silicon Macs (M2/M3/M4 Pro), install the `[mlx]` extra and run the live `mlx-llm` runner. Defaults are tuned for 16 GB unified memory (`mlx-community/Qwen2.5-Coder-3B-Instruct-4bit`, `grad_checkpoint=True`, `batch_size=1`, `lora_layers=8`, `max_seq_length=1024`):
+```python
+from pathlib import Path
+from somnaguard import (
+    CallableVerifier,
+    Gatekeeper,
+    OrthogonalLoRABackend,
+    OrthogonalLoRAConfig,
+    SomnaGuardOrchestrator,
+)
+
+# Safe 16 GB Apple Silicon profile (Qwen2.5-Coder-3B-Instruct-4bit, grad_checkpoint=True)
+config = OrthogonalLoRAConfig.for_16gb_mac(
+    "3b", adapter_dir=Path(".somnaguard_adapters"), engine="mlx", live_llm_training=True
+)
+backend = OrthogonalLoRABackend(config=config, freeze_per_family=True)
+kernel = SomnaGuardOrchestrator(
+    verifier=CallableVerifier(lambda _tid, out, _art: "def " in out),
+    backend=backend,
+    gatekeeper=Gatekeeper(min_new_gain=0.0, require_strict_gain=False, max_regression=0.05),
+)
+```
+
+For fast local Metal GPU smoke testing without downloading Hugging Face weights, run:
 
 ```bash
-pip install -e ".[mlx]"
-
-# Safe 16 GB default (Qwen2.5-Coder-3B-Instruct-4bit):
-somnaguard benchmark run \
-  --mode mlx \
-  --model mlx-community/Qwen2.5-Coder-3B-Instruct-4bit \
-  --cycles 4 \
-  --seed 42 \
-  --out assets/benchmark_mlx_3b.json \
-  --chart assets/benchmark_mlx_3b.svg
-
-# 7B 4-bit profile on 16 GB+ Macs (uses grad_checkpoint=True, batch_size=1):
-python scripts/run_mlx_benchmark.py \
-  --model mlx-community/Qwen2.5-Coder-7B-Instruct-4bit \
-  --cycles 4 \
-  --seed 42
+python scripts/run_mlx_benchmark.py --metal-adapter-only --cycles 4
+pytest -v tests/test_mlx_engine.py
 ```
 
-To smoke-test Metal GPU `mx.array` + `mx.value_and_grad` O-LoRA training and `adapters.safetensors` checkpoints without downloading multi-GB Hugging Face weights, add `--metal-adapter-only` or run `pytest -v tests/test_mlx_engine.py`.
-
-## Running the Zero-API-Key Demos
-
-Both demos run locally with zero external API keys:
+### Built-In Zero-API-Key CLI Demos
 
 ```bash
 # Evolving Python/SQL benchmark (test tampering, hardcoded outputs, PROVE gating, promote & rollback)
@@ -164,18 +203,27 @@ somnaguard demo coding --db /tmp/somnaguard_demo.db
 somnaguard stats --db /tmp/somnaguard_demo.db
 ```
 
+---
+
 ## Roadmap
 
-- **v0.1 (Completed — Core + Track A)**:
-  - `IntegrityAudit` (ImpossibleBench), `IsolatedPytestVerifier`, `AdversarialChallenger` with `DeterministicMutator` + `OracleValidatedLLMProposer` (PROVE).
-  - `REMDreamer`, `StratifiedReplayMemory`, `EpisodicStore` (SQLite), `SkillRuleBackend` (constant-context symbolic rules with versioned rollback), and 3-gate Anti-Goodhart `Gatekeeper`.
-  - Coding/SQL and Quant anti-look-ahead zero-API-key demos + CLI.
-- **v0.2 (Completed — Track B O-LoRA + MLX + 20-Cycle Benchmark)**:
-  - Full `OrthogonalLoRABackend` implementing exact O-LoRA orthogonality penalty & gradients (`olora_math.py`), auditable NREM SFT & REM DPO JSONL export (`datasets.py`), deterministic CPU `SubspaceLoRAEngine`, and Apple Silicon Metal `MLXOrthogonalLoRAEngine` (`mlx` / `mlx-lm` 4-bit QLoRA).
-  - Reproducible 4-method, 20-cycle continual-learning & anti-reward-hacking benchmark (`subspace-20cycle` + live `mlx-llm` runner) and zero-dependency SVG chart generator.
-- **v0.3 (Next — Live Qwen-3B/7B MLX & CUDA Multi-Seed Sweeps + PyPI Release)**:
-  - Multi-seed live Qwen2.5-Coder-3B/7B 4-bit MLX & Unsloth/CUDA benchmark sweeps on real SWE/SQL repositories, online DPO/ORPO trainer integration, and PyPI package release.
+- **v0.1.0 (Completed — Core + Track A)**: `IntegrityAudit`, `IsolatedPytestVerifier`, `AdversarialChallenger` (`DeterministicMutator` + PROVE `OracleValidatedLLMProposer`), `REMDreamer`, `StratifiedReplayMemory`, SQLite `EpisodicStore`, `SkillRuleBackend`, 3-gate `Gatekeeper`, and zero-API-key coding/quant CLI demos.
+- **v0.2.0 (Completed — Track B O-LoRA + 20-Cycle Benchmark)**: Exact O-LoRA math kernel (`olora_math.py`), auditable NREM SFT & REM DPO JSONL export, CPU `SubspaceLoRAEngine`, Apple Silicon `MLXOrthogonalLoRAEngine`, 20-cycle 4-method benchmark, and zero-dependency SVG plotter.
+- **v0.3.0 (Completed — Live Apple Silicon MLX 4-Bit Benchmark & OSS Launch)**: In-process Apple Silicon MLX 4-bit QLoRA with differentiable O-LoRA regularization, exact stacked orthogonal adapter composition, Metal GPU CPO REM preference steps, real 4-era `Qwen2.5-Coder-3B-Instruct-4bit` empirical benchmark (`assets/benchmark_mlx_live.json` & `.svg`), `CHANGELOG.md`, `CONTRIBUTING.md`, and PyPI distribution readiness.
+- **v0.4.0 (Next — Multi-Seed 7B/CUDA Sweeps & Production Integrations)**: Multi-seed Qwen2.5-Coder-7B MLX & Unsloth/CUDA sweeps on full multi-file SWE repositories, MCP/tool-use agent adapters, and published PyPI releases.
 
-## License
+## Research Foundations & Acknowledgements
 
-MIT — see [LICENSE](LICENSE).
+SomnaGuard builds upon and synthesizes key 2023–2026 research ideas:
+
+- **O-LoRA** (*Orthogonal Subspace Learning for Language Model Continual Learning*, Wang et al., EMNLP 2023) — exact orthogonal subspace penalty $\mathcal{L}_{\text{orth}} = \lambda_{\text{orth}} \sum_{i < t} \|A_i A_{\text{new}}^\top\|_F^2$ and frozen prior subspace composition.
+- **ImpossibleBench** — test-tampering integrity defenses (`IntegrityAudit`), read-only canonical test isolation (`IsolatedPytestVerifier`), and contradictory specification canary probes (`ImpossibleProbe`).
+- **PROVE** — oracle-validated adversarial probe generation (`OracleValidatedLLMProposer`) preventing verifier/agent collusion.
+- **Sleep-time Compute** — separating online Wake execution from offline REM/NREM consolidation, contrastive negative-constraint distillation (`REMDreamer`), and auditable dataset manifests.
+- **Constant-Context Skill Learning** — bounded per-family symbolic skill registries (`SkillRuleBackend`) enabling zero-GPU continual learning for frontier API models.
+
+## Contributing & License
+
+Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+
+Licensed under the MIT License — see [LICENSE](LICENSE).

@@ -68,6 +68,9 @@ def _cmd_benchmark_run(args: argparse.Namespace) -> int:
                 seed=args.seed,
                 adapter_dir=Path(args.adapter_dir) if args.adapter_dir else None,
                 iters_per_cycle=args.iters_per_cycle,
+                rank=args.rank,
+                lora_layers=args.lora_layers,
+                learning_rate=args.learning_rate,
                 live_llm_training=not args.metal_adapter_only,
             )
         else:
@@ -184,8 +187,26 @@ def build_parser() -> argparse.ArgumentParser:
     bench_run.add_argument(
         "--iters-per-cycle",
         type=int,
-        default=20,
-        help="LoRA training iterations per cycle for --mode mlx (default: 20).",
+        default=40,
+        help="LoRA training iterations per cycle for --mode mlx (default: 40).",
+    )
+    bench_run.add_argument(
+        "--rank",
+        type=int,
+        default=8,
+        help="LoRA rank per cycle for --mode mlx (default: 8).",
+    )
+    bench_run.add_argument(
+        "--lora-layers",
+        type=int,
+        default=6,
+        help="Number of trailing Transformer blocks adapted for --mode mlx (default: 6).",
+    )
+    bench_run.add_argument(
+        "--learning-rate",
+        type=float,
+        default=1e-4,
+        help="Adam learning rate for --mode mlx (default: 1e-4).",
     )
     bench_run.add_argument(
         "--metal-adapter-only",
