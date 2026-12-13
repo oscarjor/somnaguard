@@ -175,14 +175,31 @@ def test_skill_rule_backend_bounded_consolidation_rendering_and_rollback() -> No
         backend.rollback(999)
 
 
-def test_orthogonal_lora_backend_stub_raises_not_implemented() -> None:
-    cfg = OrthogonalLoRAConfig(rank=16, runtime="mlx")
-    backend = OrthogonalLoRABackend(config=cfg)
-    assert backend.config.rank == 16
+def test_orthogonal_lora_backend_v02_subspace_consolidation_and_rollback(tmp_path: object) -> None:
+    from pathlib import Path
 
-    with pytest.raises(NotImplementedError, match="v0.2"):
-        backend.consolidate_nrem([], [], [])
-    with pytest.raises(NotImplementedError, match="v0.2"):
-        backend.get_active_artifact()
-    with pytest.raises(NotImplementedError, match="v0.2"):
-        backend.rollback(1)
+    cfg = OrthogonalLoRAConfig(
+        rank=4,
+        runtime="mlx",
+        engine="subspace",
+        subspace_dim=16,
+        iters_per_cycle=10,
+        adapter_dir=Path(str(tmp_path)) / "olora_adapters",
+    )
+    backend = OrthogonalLoRABackend(config=cfg)
+    assert backend.config.rank == 4
+    assert backend.get_active_artifact() is None
+
+    cand1 = backend.consolidate_nrem([_verified_ep("t1", "sql", "SELECT 1")], [], [])
+    assert cand1.version == 1
+    backend.promote(cand1)
+    assert backend.get_active_artifact() is not None
+    assert backend.get_active_artifact().version == 1  # type: ignore[union-attr]
+
+    cand2 = backend.consolidate_nrem([_verified_ep("t2", "python", "return x")], [], [])
+    assert cand2.version == 2
+    assert cand2.metadata["subspace_overlap"] < 1e-6
+
+    restored = backend.rollback(1)
+    assert restored is not None
+    assert restored.version == 1
