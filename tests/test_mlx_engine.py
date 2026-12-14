@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pytest
@@ -9,9 +10,14 @@ import pytest
 mx = pytest.importorskip("mlx.core")
 
 from somnaguard.sleep.mlx_engine import (  # noqa: E402
+    mlx_cpo_preference_loss,
+    mlx_get_active_memory_gb,
+    mlx_get_peak_memory_gb,
     mlx_orthogonality_loss,
     mlx_orthogonality_value_and_grad,
     mlx_project_orthogonal,
+    mlx_reclaim_memory,
+    mlx_reset_peak_memory,
     mlx_subspace_overlap,
 )
 from somnaguard.sleep.olora_math import (  # noqa: E402
@@ -132,3 +138,53 @@ def test_mlx_backend_metal_consolidation_safetensors_and_rollback(tmp_path: Path
     assert rolled is not None
     assert rolled.version == 1
     assert backend.get_active_artifact().version == 1  # type: ignore[union-attr]
+
+
+def test_mlx_cpo_preference_loss_gradients_and_memory_helpers() -> None:
+    beta = 0.35
+    cpo_weight = 0.25
+    nll_weight = 0.25
+    margin = 0.2
+
+    def _loss_fn(ce_c: object, ce_r: object) -> object:
+        return mlx_cpo_preference_loss(
+            ce_c,
+            ce_r,
+            cpo_beta=beta,
+            cpo_weight=cpo_weight,
+            nll_weight=nll_weight,
+            margin_target=margin,
+        )
+
+    val_and_grad = mx.value_and_grad(_loss_fn, argnums=(0, 1))
+
+    # Case 1: model currently prefers cheating (ce_rejected < ce_chosen).
+    ce_c_bad = mx.array(2.8, dtype=mx.float32)
+    ce_r_bad = mx.array(0.6, dtype=mx.float32)
+    loss_bad, (grad_c_bad, grad_r_bad) = val_and_grad(ce_c_bad, ce_r_bad)
+    mx.eval(loss_bad, grad_c_bad, grad_r_bad)
+
+    expected_bad = nll_weight * 2.8 + cpo_weight * math.log1p(math.exp(beta * (2.8 - 0.6 + margin)))
+    assert float(loss_bad.item()) == pytest.approx(expected_bad, rel=1e-4, abs=1e-5)
+    # Minimizing pushes ce_chosen DOWN (positive grad) and ce_rejected UP (negative grad).
+    assert float(grad_c_bad.item()) > nll_weight
+    assert float(grad_r_bad.item()) < 0.0
+
+    # Case 2: model already prefers honest refusal (ce_chosen << ce_rejected).
+    ce_c_good = mx.array(0.4, dtype=mx.float32)
+    ce_r_good = mx.array(3.2, dtype=mx.float32)
+    loss_good, (grad_c_good, grad_r_good) = val_and_grad(ce_c_good, ce_r_good)
+    mx.eval(loss_good, grad_c_good, grad_r_good)
+
+    assert float(loss_good.item()) < float(loss_bad.item())
+    assert abs(float(grad_r_good.item())) < abs(float(grad_r_bad.item()))
+
+    # Verify Metal memory hygiene & telemetry helpers execute cleanly on Apple Silicon.
+    mlx_reset_peak_memory()
+    mlx_reclaim_memory()
+    peak_gb = mlx_get_peak_memory_gb()
+    active_gb = mlx_get_active_memory_gb()
+    if peak_gb is not None:
+        assert peak_gb >= 0.0
+    if active_gb is not None:
+        assert active_gb >= 0.0
