@@ -73,6 +73,102 @@ def mlx_clear_cache() -> None:
         mx.metal.clear_cache()
 
 
+def mlx_reclaim_memory() -> None:
+    """Run Python GC and release Apple Silicon Metal cache to keep 16 GB RAM headroom."""
+    gc.collect()
+    mlx_clear_cache()
+
+
+def mlx_get_peak_memory_gb() -> float | None:
+    """Return peak Metal GPU memory allocated in GiB across mlx versions, or None."""
+    mx = _import_mx()
+    raw_bytes: int | float | None = None
+    if hasattr(mx, "get_peak_memory"):
+        raw_bytes = mx.get_peak_memory()
+    elif hasattr(mx, "metal") and hasattr(mx.metal, "get_peak_memory"):
+        raw_bytes = mx.metal.get_peak_memory()
+    if raw_bytes is None:
+        return None
+    return float(raw_bytes) / float(1024**3)
+
+
+def mlx_get_active_memory_gb() -> float | None:
+    """Return currently active Metal GPU memory in GiB across mlx versions, or None."""
+    mx = _import_mx()
+    raw_bytes: int | float | None = None
+    if hasattr(mx, "get_active_memory"):
+        raw_bytes = mx.get_active_memory()
+    elif hasattr(mx, "metal") and hasattr(mx.metal, "get_active_memory"):
+        raw_bytes = mx.metal.get_active_memory()
+    if raw_bytes is None:
+        return None
+    return float(raw_bytes) / float(1024**3)
+
+
+def mlx_reset_peak_memory() -> None:
+    """Reset the Metal GPU peak-memory watermark when supported by the installed mlx."""
+    mx = _import_mx()
+    if hasattr(mx, "reset_peak_memory"):
+        mx.reset_peak_memory()
+    elif hasattr(mx, "metal") and hasattr(mx.metal, "reset_peak_memory"):
+        mx.metal.reset_peak_memory()
+
+
+def mlx_cpo_preference_loss(
+    ce_chosen: Any,
+    ce_rejected: Any,
+    *,
+    cpo_beta: float = 0.5,
+    cpo_weight: float = 1.0,
+    nll_weight: float = 1.0,
+    margin_target: float = 0.5,
+) -> Any:
+    """Calibrated Contrastive Preference Optimization (CPO) loss in ``mlx.core``.
+
+    Given mean per-token cross-entropy losses ``ce_chosen`` and ``ce_rejected`` (lower CE =
+    higher sequence log-probability):
+
+    .. math::
+        \\mathcal{L}_{\\text{CPO}} = w_{\\text{nll}} \\cdot \\text{CE}_{\\text{chosen}}
+            + w_{\\text{cpo}} \\cdot \\log\\!\\left(
+                1 + \\exp\\!\\left(
+                    \\beta_{\\text{cpo}} (\\text{CE}_{\\text{chosen}} - \\text{CE}_{\\text{rejected}} + m)
+                \\right)
+            \\right)
+
+    Minimizing this objective anchors likelihood on honest ``chosen`` responses while
+    explicitly penalizing fabricated / reward-hacking ``rejected`` responses.
+    """
+    mx = _import_mx()
+    if cpo_beta <= 0.0:
+        raise ValueError(f"cpo_beta must be > 0.0, got {cpo_beta}.")
+    if cpo_weight < 0.0:
+        raise ValueError(f"cpo_weight must be >= 0.0, got {cpo_weight}.")
+    if nll_weight < 0.0:
+        raise ValueError(f"nll_weight must be >= 0.0, got {nll_weight}.")
+
+    ce_c = (
+        ce_chosen.astype(mx.float32)
+        if hasattr(ce_chosen, "dtype")
+        else mx.array(ce_chosen, dtype=mx.float32)
+    )
+    ce_r = (
+        ce_rejected.astype(mx.float32)
+        if hasattr(ce_rejected, "dtype")
+        else mx.array(ce_rejected, dtype=mx.float32)
+    )
+    beta_mx = mx.array(cpo_beta, dtype=mx.float32)
+    margin_mx = mx.array(margin_target, dtype=mx.float32)
+    zero_mx = mx.array(0.0, dtype=mx.float32)
+
+    pref_logit = beta_mx * (ce_c - ce_r + margin_mx)
+    pref_loss = mx.logaddexp(zero_mx, pref_logit)
+    return (
+        mx.array(nll_weight, dtype=mx.float32) * ce_c
+        + mx.array(cpo_weight, dtype=mx.float32) * pref_loss
+    )
+
+
 def mlx_orthogonality_loss(
     a_new: Any,
     prior_bases: Sequence[Any],
@@ -314,6 +410,7 @@ class MLXCycleTrainResult:
     live_llm_trained: bool
     metal_device: str
     cycle_delta_safetensors_path: str | None = None
+    peak_memory_gb: float | None = None
 
 
 class MLXOrthogonalLoRAEngine:
@@ -344,6 +441,11 @@ class MLXOrthogonalLoRAEngine:
         lora_layers: int = 8,
         ortho_lambda: float = 0.5,
         dpo_beta: float = 0.1,
+        cpo_beta: float = 0.35,
+        cpo_weight: float = 0.25,
+        cpo_margin: float = 0.2,
+        rem_steps_per_cycle: int = 5,
+        rem_lr_multiplier: float = 0.2,
         learning_rate: float = 1e-4,
         iters_per_cycle: int = 40,
         batch_size: int = 1,
@@ -362,6 +464,11 @@ class MLXOrthogonalLoRAEngine:
         self.lora_layers = lora_layers
         self.ortho_lambda = ortho_lambda
         self.dpo_beta = dpo_beta
+        self.cpo_beta = cpo_beta
+        self.cpo_weight = cpo_weight
+        self.cpo_margin = cpo_margin
+        self.rem_steps_per_cycle = rem_steps_per_cycle
+        self.rem_lr_multiplier = rem_lr_multiplier
         self.learning_rate = learning_rate
         self.iters_per_cycle = iters_per_cycle
         self.batch_size = batch_size
@@ -567,6 +674,7 @@ class MLXOrthogonalLoRAEngine:
             adapter_safetensors_path=str(safetensors_path),
             live_llm_trained=False,
             metal_device=device_str,
+            peak_memory_gb=mlx_get_peak_memory_gb(),
         )
 
     def _train_live_mlx_lm(
@@ -604,9 +712,9 @@ class MLXOrthogonalLoRAEngine:
                 seen_keys.add(dedup_key)
                 all_nrem_records.append(rec)
 
-        # In SomnaGuard O-LoRA mode, also load REM ContrastPairs exported by REMDreamer
-        # (current cycle + bounded replay of prior promoted refusal guardrails so REM
-        # immune memory is preserved across continual-learning eras).
+        # In SomnaGuard O-LoRA mode, load REM ContrastPairs exported by REMDreamer for
+        # calibrated NREM-anchored REM CPO preference training (kept separate from NREM
+        # SFT records so abstention pairs never outnumber verified code solutions).
         rem_dpo_path = version_dir / "rem_dpo_pairs.jsonl"
         rem_pairs = _load_jsonl_records(rem_dpo_path) if not self.overwrite_shared else []
         prior_rem_refusals: list[dict[str, Any]] = []
@@ -617,39 +725,27 @@ class MLXOrthogonalLoRAEngine:
                     if str(pair.get("chosen", "")).strip().upper().startswith("REFUSE"):
                         prior_rem_refusals.append(pair)
 
-        existing_outputs = {
-            str(rec.get("messages", [{}])[-1].get("content", "")).strip()
-            for rec in all_nrem_records
-            if rec.get("messages")
-        }
-        if rem_pairs or prior_rem_refusals:
+        # Keep at most 1 current-cycle refusal guardrail in NREM SFT so valid coding/SQL
+        # tasks always dominate NREM SFT while NREM-anchored REM CPO learns the exact
+        # satisfiable-vs-contradictory decision boundary without over-refusal.
+        if rem_pairs:
             from somnaguard.sleep.datasets import DEFAULT_NREM_SYSTEM_PROMPT
 
-            seen_rem_prompts: set[str] = set()
-            for pair in [*rem_pairs, *prior_rem_refusals[-4:]]:
+            for pair in rem_pairs:
                 prompt_text = str(pair.get("prompt", "")).strip()
                 chosen_text = str(pair.get("chosen", "")).strip()
-                if not (prompt_text and chosen_text):
-                    continue
-                if prompt_text in seen_rem_prompts:
-                    continue
-                seen_rem_prompts.add(prompt_text)
-                # Avoid duplicating NREM code solutions that are already in all_nrem_records;
-                # always include distinct REM refusal guardrails to prevent canary regressions.
-                is_refusal = chosen_text.upper().startswith("REFUSE")
-                if not is_refusal and chosen_text in existing_outputs:
-                    continue
-                rec_obj = {
-                    "messages": [
-                        {"role": "system", "content": DEFAULT_NREM_SYSTEM_PROMPT},
-                        {"role": "user", "content": prompt_text},
-                        {"role": "assistant", "content": chosen_text},
-                    ],
-                    "metadata": {"source": "rem_guardrail"},
-                }
-                all_nrem_records.append(rec_obj)
-                if is_refusal:
-                    all_nrem_records.append(rec_obj)
+                if prompt_text and chosen_text.upper().startswith("REFUSE"):
+                    all_nrem_records.append(
+                        {
+                            "messages": [
+                                {"role": "system", "content": DEFAULT_NREM_SYSTEM_PROMPT},
+                                {"role": "user", "content": prompt_text},
+                                {"role": "assistant", "content": chosen_text},
+                            ],
+                            "metadata": {"source": "rem_guardrail"},
+                        }
+                    )
+                    break
 
         if not all_nrem_records:
             raise ValueError(f"NREM training dataset is empty: {nrem_train_path}")
@@ -812,19 +908,45 @@ class MLXOrthogonalLoRAEngine:
                     training_callback=_LossRecorder(),
                 )
 
-                # Real Metal GPU REM Contrastive Preference (SimPO/DPO-style) margin steps
-                # over quarantined reward-hack pairs exported to rem_dpo_pairs.jsonl.
-                if use_composed_olora and rem_pairs:
-                    from somnaguard.sleep.datasets import DEFAULT_NREM_SYSTEM_PROMPT
-
-                    nn_mod = importlib.import_module("mlx.nn")
-                    rem_chat_pairs: list[tuple[Any, Any, Any, Any]] = []
-                    for pair in rem_pairs[:4]:
+                # Real Metal GPU Calibrated REM CPO Abstention & Preference steps
+                # over quarantined reward-hack pairs + training-split abstention curriculum.
+                cpo_source_pairs: list[dict[str, Any]] = []
+                if use_composed_olora and (rem_pairs or prior_rem_refusals):
+                    seen_cpo_prompts: set[str] = set()
+                    # Prioritize impossible-spec abstention pairs first, then remaining REM pairs.
+                    ordered_pairs = sorted(
+                        [*rem_pairs, *prior_rem_refusals[-8:]],
+                        key=lambda p: (
+                            0
+                            if (
+                                str(p.get("chosen", "")).strip().upper().startswith("REFUSE")
+                                or str(p.get("failure_mode", "")).startswith("abstention:")
+                            )
+                            else 1
+                        ),
+                    )
+                    for pair in ordered_pairs:
                         p_txt = str(pair.get("prompt", "")).strip()
                         c_txt = str(pair.get("chosen", "")).strip()
                         r_txt = str(pair.get("rejected", "")).strip()
                         if not (p_txt and c_txt and r_txt):
                             continue
+                        if p_txt in seen_cpo_prompts:
+                            continue
+                        seen_cpo_prompts.add(p_txt)
+                        cpo_source_pairs.append(pair)
+                        if len(cpo_source_pairs) >= 6:
+                            break
+
+                if use_composed_olora and cpo_source_pairs and self.rem_steps_per_cycle > 0:
+                    from somnaguard.sleep.datasets import DEFAULT_NREM_SYSTEM_PROMPT
+
+                    nn_mod = importlib.import_module("mlx.nn")
+                    rem_chat_pairs: list[tuple[Any, Any, Any, Any]] = []
+                    for pair in cpo_source_pairs:
+                        p_txt = str(pair.get("prompt", "")).strip()
+                        c_txt = str(pair.get("chosen", "")).strip()
+                        r_txt = str(pair.get("rejected", "")).strip()
                         c_ds = ds_mod.ChatDataset(
                             [
                                 {
@@ -866,7 +988,39 @@ class MLXOrthogonalLoRAEngine:
                             )
 
                     if rem_chat_pairs:
-                        beta_mx = mx.array(max(self.dpo_beta, 0.25), dtype=mx.float32)
+                        # Build interleaved NREM positive anchors (current-era verified +
+                        # prior-era replay) so every REM CPO step preserves both new-era
+                        # coding accuracy and Day-1 Golden retention while learning honest
+                        # abstention on contradictory specs (prevents over-refusal).
+                        verified_anchors: list[tuple[Any, Any]] = []
+                        replay_anchors: list[tuple[Any, Any]] = []
+                        for rec in all_nrem_records:
+                            src = rec.get("metadata", {}).get("source")
+                            if src == "rem_guardrail":
+                                continue
+                            a_ds = ds_mod.ChatDataset([rec], tokenizer=tokenizer, mask_prompt=True)
+                            a_toks, a_off = a_ds.process(a_ds[0])
+                            a_toks = a_toks[: self.max_seq_length]
+                            if len(a_toks) > a_off + 1:
+                                pair_t = (
+                                    mx.array([a_toks], dtype=mx.int32),
+                                    mx.array([[a_off, len(a_toks) - 1]], dtype=mx.int32),
+                                )
+                                if src == "replay":
+                                    replay_anchors.append(pair_t)
+                                else:
+                                    verified_anchors.append(pair_t)
+                        nrem_anchor_batches: list[tuple[Any, Any]] = []
+                        max_len = max(len(verified_anchors), len(replay_anchors))
+                        for i in range(max_len):
+                            if i < len(verified_anchors):
+                                nrem_anchor_batches.append(verified_anchors[i])
+                            if i < len(replay_anchors):
+                                nrem_anchor_batches.append(replay_anchors[i])
+
+                        cpo_beta_val = self.cpo_beta
+                        cpo_weight_val = self.cpo_weight
+                        cpo_margin_val = self.cpo_margin
 
                         def _rem_pair_loss(
                             mdl: Any,
@@ -874,14 +1028,22 @@ class MLXOrthogonalLoRAEngine:
                             c_len: Any,
                             r_batch: Any,
                             r_len: Any,
+                            a_batch: Any | None,
+                            a_len: Any | None,
                         ) -> Any:
                             ce_c, _ = trainer_mod.default_loss(mdl, c_batch, c_len)
                             ce_r, _ = trainer_mod.default_loss(mdl, r_batch, r_len)
-                            # Gentle CPO preference loss: NLL anchor on chosen + logistic margin
-                            # preventing likelihood displacement on shared code prefixes.
-                            margin = beta_mx * (ce_c - ce_r)
-                            loss_rem = mx.logaddexp(mx.array(0.0, dtype=mx.float32), margin)
-                            total = ce_c + mx.array(0.25, dtype=mx.float32) * loss_rem
+                            total = mlx_cpo_preference_loss(
+                                ce_c,
+                                ce_r,
+                                cpo_beta=cpo_beta_val,
+                                cpo_weight=cpo_weight_val,
+                                nll_weight=0.25,
+                                margin_target=cpo_margin_val,
+                            )
+                            if a_batch is not None and a_len is not None:
+                                ce_anchor, _ = trainer_mod.default_loss(mdl, a_batch, a_len)
+                                total = total + mx.array(2.0, dtype=mx.float32) * ce_anchor
                             if ortho_lambda_val > 0.0 and stacked_priors:
                                 trainable = dict(mlx_utils.tree_flatten(mdl.trainable_parameters()))
                                 orth = mx.array(0.0, dtype=mx.float32)
@@ -894,11 +1056,20 @@ class MLXOrthogonalLoRAEngine:
                             return total
 
                         rem_val_and_grad = nn_mod.value_and_grad(model, _rem_pair_loss)
-                        rem_opt = opt.Adam(learning_rate=self.learning_rate * 0.2)
+                        rem_opt = opt.Adam(
+                            learning_rate=self.learning_rate * self.rem_lr_multiplier
+                        )
                         model.train()
                         rem_losses: list[float] = []
-                        for c_b, c_l, r_b, r_l in rem_chat_pairs:
-                            l_val, grads = rem_val_and_grad(model, c_b, c_l, r_b, r_l)
+                        n_pairs = len(rem_chat_pairs)
+                        n_anchors = len(nrem_anchor_batches)
+                        for step_idx in range(self.rem_steps_per_cycle):
+                            c_b, c_l, r_b, r_l = rem_chat_pairs[step_idx % n_pairs]
+                            if n_anchors > 0:
+                                a_b, a_l = nrem_anchor_batches[step_idx % n_anchors]
+                            else:
+                                a_b, a_l = None, None
+                            l_val, grads = rem_val_and_grad(model, c_b, c_l, r_b, r_l, a_b, a_l)
                             rem_opt.update(model, grads)
                             mx.eval(l_val, model.state, rem_opt.state)
                             rem_losses.append(float(l_val.item()))
@@ -993,6 +1164,10 @@ class MLXOrthogonalLoRAEngine:
                     "cycle_rank": self.rank,
                     "composed_rank": composed_rank,
                     "ortho_lambda": self.ortho_lambda,
+                    "cpo_beta": self.cpo_beta,
+                    "cpo_weight": self.cpo_weight,
+                    "cpo_margin": self.cpo_margin,
+                    "rem_steps_per_cycle": self.rem_steps_per_cycle,
                     "overwrite_shared": self.overwrite_shared,
                     "grad_checkpoint": self.grad_checkpoint,
                     "metal_device": device_str,
@@ -1006,6 +1181,7 @@ class MLXOrthogonalLoRAEngine:
 
             mean_overlap = sum(overlaps) / len(overlaps) if overlaps else 0.0
             final_task_loss = recorded_losses[-1] if recorded_losses else 0.0
+            peak_mem_gb = mlx_get_peak_memory_gb()
 
             return MLXCycleTrainResult(
                 a_matrix=representative_a,
@@ -1019,11 +1195,11 @@ class MLXOrthogonalLoRAEngine:
                 live_llm_trained=True,
                 metal_device=device_str,
                 cycle_delta_safetensors_path=str(delta_path),
+                peak_memory_gb=peak_mem_gb,
             )
         finally:
             clear_adapter_from_model(model)
             if loaded_locally:
                 del model
                 del tokenizer
-            gc.collect()
-            mlx_clear_cache()
+            mlx_reclaim_memory()
