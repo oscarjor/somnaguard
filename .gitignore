@@ -18,6 +18,9 @@ htmlcov/
 *.db
 *.sqlite
 *.sqlite3
+*.safetensors
+.somnaguard_adapters/
+.somnaguard_mlx_benchmark_adapters/
 
 # OS / IDE
 .DS_Store

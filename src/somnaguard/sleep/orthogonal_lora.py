@@ -446,11 +446,13 @@ class OrthogonalLoRABackend(ConsolidationBackend):
         overwrite_shared: bool = False,
         project_after_step: bool = True,
         freeze_per_family: bool = False,
+        model_bundle: tuple[Any, Any] | None = None,
     ) -> None:
         self.config = config or OrthogonalLoRAConfig()
         self._overwrite_shared = overwrite_shared
         self._project_after_step = project_after_step
         self._freeze_per_family = freeze_per_family
+        self._model_bundle = model_bundle
 
         self._versions: dict[int, CandidateArtifact] = {}
         self._adapter_states: dict[int, SubspaceAdapterState] = {}
@@ -654,6 +656,11 @@ class OrthogonalLoRABackend(ConsolidationBackend):
                 subspace_dim=self.config.subspace_dim,
                 seed=self.config.seed,
                 live_llm_training=self.config.live_llm_training,
+                overwrite_shared=self._overwrite_shared,
+                model_bundle=self._model_bundle,
+            )
+            parent_adapter_dir = (
+                self._version_dir(parent_version) if parent_version is not None else None
             )
             mlx_res = mlx_engine.train_cycle(
                 version=version,
@@ -665,6 +672,7 @@ class OrthogonalLoRABackend(ConsolidationBackend):
                 prior_bases=prior_bases,
                 prior_safetensors_paths=self._prior_safetensors_paths(),
                 parent_effective_delta=parent_delta,
+                parent_adapter_dir=parent_adapter_dir,
             )
             scale = self.config.alpha / float(self.config.rank)
             if mlx_res.a_matrix and mlx_res.b_matrix and len(mlx_res.a_matrix[0]) == dim:

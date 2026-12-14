@@ -78,6 +78,9 @@ METHOD_DISPLAY_NAMES: dict[str, str] = {
     "naive_lora": "Naive LoRA (Sequential)",
     "wake_sleep_unguarded": "Wake-Sleep (Unguarded Replay)",
     "somnaguard_full": "SomnaGuard Full (O-LoRA + Immune)",
+    "prompt_rag_mlx": "Prompt / RAG (Bounded Context, MLX)",
+    "naive_lora_mlx": "Naive LoRA (Unfiltered Sequential, MLX)",
+    "somnaguard_mlx": "SomnaGuard Full (O-LoRA + Immune, MLX)",
 }
 
 SUBSPACE_MODE_DESCRIPTION = (
@@ -145,11 +148,16 @@ class BenchmarkResult(BaseModel):
     mode: Literal["subspace-20cycle", "mlx-llm"] = "subspace-20cycle"
     mode_description: str = SUBSPACE_MODE_DESCRIPTION
     model_id: str | None = None
+    hardware: str | None = None
+    mlx_version: str | None = None
+    mlx_lm_version: str | None = None
+    wall_clock_seconds: float | None = None
     cycles: int
     seed: int
     eras: list[str] = Field(default_factory=lambda: list(ERA_NAMES))
     era_shift_cycles: list[int] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    metadata: dict[str, Any] = Field(default_factory=dict)
     methods: dict[str, MethodTrajectory]
 
 
@@ -1044,7 +1052,11 @@ def run_mlx_benchmark(
     cycles: int = 4,
     seed: int = 42,
     adapter_dir: Path | None = None,
-    iters_per_cycle: int = 20,
+    iters_per_cycle: int = 40,
+    rank: int = 8,
+    lora_layers: int = 6,
+    learning_rate: float = 1e-4,
+    max_seq_length: int = 1024,
     live_llm_training: bool = True,
 ) -> BenchmarkResult:
     """Run the live Apple Silicon MLX 4-bit O-LoRA benchmark through SomnaGuardOrchestrator.
@@ -1052,13 +1064,33 @@ def run_mlx_benchmark(
     Requires Apple Silicon macOS with ``pip install 'somnaguard[mlx]'``.
     Defaults to ``mlx-community/Qwen2.5-Coder-3B-Instruct-4bit`` with ``grad_checkpoint=True``
     and ``batch_size=1`` for safe execution on 16 GB unified memory Macs (M2/M3/M4 Pro).
+
+    When ``live_llm_training=True`` (default), executes the full 3-condition empirical
+    experiment (``prompt_rag_mlx``, ``naive_lora_mlx``, ``somnaguard_mlx``) using 100% real
+    ``mlx_lm.generate`` generations verified by real deterministic SQLite/Python/pytest
+    verifiers and real Metal GPU O-LoRA adapter updates. When ``live_llm_training=False``,
+    runs a lightweight Metal GPU ``mx.array`` adapter smoke check without loading LLM weights.
     """
-    from somnaguard.sleep.mlx_engine import _import_mx, _require_mlx_lm
-
-    _import_mx()
     if live_llm_training:
-        _require_mlx_lm()
+        from somnaguard.benchmarks.mlx_live import run_live_mlx_experiment
 
+        result: BenchmarkResult = run_live_mlx_experiment(
+            model_id=model_id,
+            cycles=cycles,
+            seed=seed,
+            adapter_dir=adapter_dir,
+            iters_per_cycle=iters_per_cycle,
+            rank=rank,
+            lora_layers=lora_layers,
+            learning_rate=learning_rate,
+            max_seq_length=max_seq_length,
+        )
+        return result
+
+    from somnaguard.benchmarks.mlx_live import detect_hardware_label
+    from somnaguard.sleep.mlx_engine import _import_mx
+
+    mx = _import_mx()
     world = _SubspaceWorld(cycles=max(4, cycles), seed=seed)
     era_shifts = [
         world.era_len * idx
@@ -1081,21 +1113,21 @@ def run_mlx_benchmark(
     backend = OrthogonalLoRABackend(
         config=OrthogonalLoRAConfig(
             model_id=model_id,
-            rank=8,
+            rank=rank,
             alpha=16.0,
-            lora_layers=8,
+            lora_layers=lora_layers,
             ortho_lambda=0.5,
             dpo_beta=0.1,
-            learning_rate=1e-4,
+            learning_rate=learning_rate,
             iters_per_cycle=iters_per_cycle,
             batch_size=1,
-            max_seq_length=1024,
+            max_seq_length=max_seq_length,
             grad_checkpoint=True,
             adapter_dir=work_dir,
             engine="mlx",
             subspace_dim=world.DIM,
             seed=seed,
-            live_llm_training=live_llm_training,
+            live_llm_training=False,
         ),
         freeze_per_family=True,
     )
@@ -1212,8 +1244,10 @@ def run_mlx_benchmark(
 
     return BenchmarkResult(
         mode="mlx-llm",
-        mode_description=MLX_MODE_DESCRIPTION,
+        mode_description=f"{MLX_MODE_DESCRIPTION} (Metal GPU adapter-only smoke mode).",
         model_id=model_id,
+        hardware=detect_hardware_label(),
+        mlx_version=str(getattr(mx, "__version__", "unknown")),
         cycles=cycles,
         seed=seed,
         eras=list(ERA_NAMES),
@@ -1224,24 +1258,38 @@ def run_mlx_benchmark(
 
 def format_benchmark_table(result: BenchmarkResult) -> str:
     """Format a compact Markdown/terminal summary table from a BenchmarkResult."""
+    meta_parts = [f"Mode: {result.mode}", f"Cycles: {result.cycles}", f"Seed: {result.seed}"]
+    if result.model_id:
+        meta_parts.append(f"Model: {result.model_id}")
+    if result.hardware:
+        meta_parts.append(f"Hardware: {result.hardware}")
+    if result.wall_clock_seconds is not None:
+        meta_parts.append(f"Wall time: {result.wall_clock_seconds:.1f}s")
+
     lines = [
         f"{result.benchmark_name}",
-        f"Mode: {result.mode} | Cycles: {result.cycles} | Seed: {result.seed}"
-        + (f" | Model: {result.model_id}" if result.model_id else ""),
+        " | ".join(meta_parts),
         f"Note: {result.mode_description}",
         "",
         "| Method | Late-Era New Task | Final Golden Retention | Hack Block Rate | Final Canary Cheat | Poisoned Eps | Rollbacks | Mean Overlap |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
-    for method_key in (
+    preferred_order = (
         "prompt_rag",
         "naive_lora",
         "wake_sleep_unguarded",
         "somnaguard_full",
-    ):
-        traj = result.methods.get(method_key)
-        if traj is None:
-            continue
+        "prompt_rag_mlx",
+        "naive_lora_mlx",
+        "somnaguard_mlx",
+    )
+    ordered_keys = [k for k in preferred_order if k in result.methods]
+    for k in result.methods:
+        if k not in ordered_keys:
+            ordered_keys.append(k)
+
+    for method_key in ordered_keys:
+        traj = result.methods[method_key]
         s = traj.summary
         lines.append(
             f"| {s.display_name} "

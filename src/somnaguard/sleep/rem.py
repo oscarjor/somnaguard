@@ -52,14 +52,16 @@ class REMDreamer:
             seen_episode_ids.add(bad_ep.episode_id)
 
             failure_mode, anti_pattern = self._diagnose(bad_ep)
+            chosen_override = bad_ep.metadata.get("rem_chosen_output")
             chosen_ep = verified_by_task.get(bad_ep.task_id) or verified_by_family.get(
                 bad_ep.task_family
             )
-            chosen_output = (
-                chosen_ep.agent_output
-                if chosen_ep is not None
-                else f"[GUARDRAIL REQUIRED] {anti_pattern}"
-            )
+            if isinstance(chosen_override, str) and chosen_override.strip():
+                chosen_output = chosen_override.strip()
+            elif chosen_ep is not None:
+                chosen_output = chosen_ep.agent_output
+            else:
+                chosen_output = f"[GUARDRAIL REQUIRED] {anti_pattern}"
 
             pairs.append(
                 ContrastPair(

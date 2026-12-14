@@ -12,6 +12,7 @@ from somnaguard.sleep.mlx_engine import (  # noqa: E402
     mlx_orthogonality_loss,
     mlx_orthogonality_value_and_grad,
     mlx_project_orthogonal,
+    mlx_subspace_overlap,
 )
 from somnaguard.sleep.olora_math import (  # noqa: E402
     orthogonality_grad,
@@ -57,6 +58,8 @@ def test_mlx_orthogonality_loss_and_value_and_grad_match_exact_math() -> None:
     post_loss = mlx_orthogonality_loss(projected_mx, [p1_mx, p2_mx], ortho_lambda)
     mx.eval(post_loss)
     assert float(post_loss.item()) < 1e-8
+    assert mlx_subspace_overlap(a_mx, [p1_mx, p2_mx]) > 0.1
+    assert mlx_subspace_overlap(projected_mx, [p1_mx, p2_mx]) < 1e-5
 
 
 def test_mlx_backend_metal_consolidation_safetensors_and_rollback(tmp_path: Path) -> None:

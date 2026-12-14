@@ -56,14 +56,32 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--iters-per-cycle",
         type=int,
-        default=20,
-        help="LoRA gradient steps per sleep cycle (default: 20).",
+        default=40,
+        help="LoRA gradient steps per sleep cycle (default: 40).",
+    )
+    parser.add_argument(
+        "--rank",
+        type=int,
+        default=8,
+        help="LoRA rank per cycle (default: 8).",
+    )
+    parser.add_argument(
+        "--lora-layers",
+        type=int,
+        default=6,
+        help="Number of trailing Transformer blocks adapted with LoRA (default: 6).",
+    )
+    parser.add_argument(
+        "--learning-rate",
+        type=float,
+        default=1e-4,
+        help="Adam learning rate for MLX LoRA training (default: 1e-4).",
     )
     parser.add_argument(
         "--adapter-dir",
         type=Path,
-        default=Path(".somnaguard_mlx_benchmark_adapters"),
-        help="Directory for versioned MLX adapters and manifest.json.",
+        default=None,
+        help="Optional directory for versioned MLX adapters (uses a temp dir if omitted).",
     )
     parser.add_argument(
         "--out",
@@ -97,6 +115,9 @@ def main(argv: list[str] | None = None) -> int:
             seed=args.seed,
             adapter_dir=args.adapter_dir,
             iters_per_cycle=args.iters_per_cycle,
+            rank=args.rank,
+            lora_layers=args.lora_layers,
+            learning_rate=args.learning_rate,
             live_llm_training=not args.metal_adapter_only,
         )
     except ImportError as exc:
