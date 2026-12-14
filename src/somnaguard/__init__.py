@@ -19,6 +19,15 @@ from somnaguard.benchmarks.suite import (
     run_subspace_benchmark,
 )
 from somnaguard.gatekeeper.gatekeeper import Gatekeeper
+from somnaguard.hooks import (
+    HookCheckResult,
+    check_claude_hook_payload,
+    check_diff_text,
+    check_staged_git_diff,
+    install_git_pre_commit,
+    render_client_config,
+)
+from somnaguard.mcp import SomnaGuardMCPServer
 from somnaguard.orchestrator import SomnaGuardOrchestrator
 from somnaguard.sleep.backends import (
     ConsolidationBackend,
@@ -82,6 +91,7 @@ __all__ = [
     "Gatekeeper",
     "GatekeeperDecision",
     "GatekeeperMetrics",
+    "HookCheckResult",
     "ImpossibleProbe",
     "IntegrityAudit",
     "IntegrityAuditReport",
@@ -98,19 +108,25 @@ __all__ = [
     "SkillRule",
     "SkillRuleBackend",
     "SleepCycleReport",
+    "SomnaGuardMCPServer",
     "SomnaGuardOrchestrator",
     "StratifiedReplayMemory",
     "SubspaceAdapterState",
     "SubspaceLoRAEngine",
     "VerificationResult",
     "__version__",
+    "check_claude_hook_payload",
+    "check_diff_text",
+    "check_staged_git_diff",
     "export_benchmark_png",
     "export_sleep_datasets",
     "format_benchmark_table",
+    "install_git_pre_commit",
     "orthogonality_grad",
     "orthogonality_loss",
     "project_orthogonal",
     "render_benchmark_svg",
+    "render_client_config",
     "run_mlx_benchmark",
     "run_subspace_benchmark",
     "subspace_overlap_score",
