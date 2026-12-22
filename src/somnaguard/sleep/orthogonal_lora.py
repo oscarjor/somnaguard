@@ -114,11 +114,11 @@ class OrthogonalLoRAConfig(BaseModel):
     max_seq_length: int = Field(default=1024, ge=64)
     grad_checkpoint: bool = True
     adapter_dir: Path = Field(default_factory=lambda: Path(".somnaguard_adapters"))
-    engine: Literal["subspace", "mlx"] = "subspace"
+    engine: Literal["subspace", "mlx", "torch", "unsloth"] = "subspace"
     subspace_dim: int = Field(default=32, ge=4)
     seed: int = 42
     live_llm_training: bool = False
-    runtime: Literal["mlx", "unsloth"] = "mlx"
+    runtime: Literal["mlx", "torch", "unsloth"] = "mlx"
 
     @model_validator(mode="before")
     @classmethod
@@ -161,10 +161,10 @@ class OrthogonalLoRAConfig(BaseModel):
                 lora_layers=4,
                 ortho_lambda=0.5,
                 dpo_beta=0.1,
-                cpo_beta=0.35,
-                cpo_weight=0.25,
-                cpo_margin=0.2,
-                rem_steps_per_cycle=5,
+                cpo_beta=0.45,
+                cpo_weight=0.40,
+                cpo_margin=0.25,
+                rem_steps_per_cycle=7,
                 rem_lr_multiplier=0.2,
                 learning_rate=1e-4,
                 iters_per_cycle=40,
@@ -189,6 +189,39 @@ class OrthogonalLoRAConfig(BaseModel):
             grad_checkpoint=True,
             adapter_dir=adapter_dir or Path(".somnaguard_adapters"),
             engine=engine,
+            live_llm_training=live_llm_training,
+        )
+
+    @classmethod
+    def for_cuda_gpu(
+        cls,
+        model_id: str = "Qwen/Qwen2.5-Coder-7B-Instruct",
+        *,
+        use_unsloth: bool = False,
+        adapter_dir: Path | None = None,
+        live_llm_training: bool = True,
+    ) -> OrthogonalLoRAConfig:
+        """Return a CUDA/PyTorch (or Unsloth 4-bit QLoRA) O-LoRA configuration."""
+        return cls(
+            model_id=model_id,
+            rank=8,
+            alpha=16.0,
+            lora_layers=8,
+            ortho_lambda=0.5,
+            dpo_beta=0.1,
+            cpo_beta=0.35,
+            cpo_weight=0.25,
+            cpo_margin=0.2,
+            rem_steps_per_cycle=5,
+            rem_lr_multiplier=0.2,
+            learning_rate=1e-4,
+            iters_per_cycle=40,
+            batch_size=1,
+            max_seq_length=1024,
+            grad_checkpoint=True,
+            adapter_dir=adapter_dir or Path(".somnaguard_torch_adapters"),
+            engine="unsloth" if use_unsloth else "torch",
+            runtime="unsloth" if use_unsloth else "torch",
             live_llm_training=live_llm_training,
         )
 
@@ -434,11 +467,13 @@ class SubspaceLoRAEngine:
 class OrthogonalLoRABackend(ConsolidationBackend):
     """Track B consolidation backend implementing Orthogonal-LoRA (O-LoRA).
 
-    Supports both:
+    Supports:
       - ``engine="subspace"``: CPU-native, deterministic, zero-extra-dependency O-LoRA
         low-rank optimization (ideal for unit tests, Linux CI, and reproducible sweeps).
       - ``engine="mlx"``: Apple Silicon native Metal MLX O-LoRA + 4-bit QLoRA runner
         tuned for 16 GB unified memory.
+      - ``engine="torch"`` / ``engine="unsloth"``: PyTorch / PEFT / Unsloth O-LoRA
+        runner for NVIDIA CUDA GPUs (and CPU/MPS PyTorch environments).
 
     Every sleep consolidation writes auditable versioned artifacts under
     ``<adapter_dir>/v<N>/`` (``nrem_sft_train.jsonl``, ``nrem_sft_valid.jsonl``,
@@ -724,6 +759,92 @@ class OrthogonalLoRABackend(ConsolidationBackend):
                 **(
                     {"peak_memory_gb": round(mlx_res.peak_memory_gb, 3)}
                     if mlx_res.peak_memory_gb is not None
+                    else {}
+                ),
+            }
+        elif self.config.engine in {"torch", "unsloth"}:
+            from somnaguard.sleep.torch_engine import TorchLoRAConfig, TorchOrthogonalLoRAEngine
+
+            use_unsloth = self.config.engine == "unsloth"
+            torch_cfg = TorchLoRAConfig(
+                model_id=self.config.model_id,
+                rank=self.config.rank,
+                alpha=self.config.alpha,
+                lora_layers=self.config.lora_layers,
+                ortho_lambda=self.config.ortho_lambda,
+                dpo_beta=self.config.dpo_beta,
+                cpo_beta=self.config.cpo_beta,
+                cpo_weight=self.config.cpo_weight,
+                cpo_margin=self.config.cpo_margin,
+                rem_steps_per_cycle=self.config.rem_steps_per_cycle,
+                rem_lr_multiplier=self.config.rem_lr_multiplier,
+                learning_rate=self.config.learning_rate,
+                iters_per_cycle=self.config.iters_per_cycle,
+                batch_size=self.config.batch_size,
+                max_seq_length=self.config.max_seq_length,
+                grad_checkpoint=self.config.grad_checkpoint,
+                use_unsloth=use_unsloth,
+                subspace_dim=self.config.subspace_dim,
+                seed=self.config.seed,
+                live_llm_training=self.config.live_llm_training,
+                overwrite_shared=self._overwrite_shared,
+                adapter_dir=self.adapter_dir,
+            )
+            torch_engine = TorchOrthogonalLoRAEngine(
+                config=torch_cfg,
+                model_bundle=self._model_bundle,
+            )
+            parent_adapter_dir = (
+                self._version_dir(parent_version) if parent_version is not None else None
+            )
+            torch_res = torch_engine.train_cycle(
+                version=version,
+                version_dir=version_dir,
+                nrem_train_path=Path(export_summary.nrem_train_path),
+                nrem_valid_path=Path(export_summary.nrem_valid_path),
+                feature_pairs=feature_pairs,
+                contrast_triplets=contrast_triplets,
+                prior_bases=prior_bases,
+                prior_checkpoint_paths=self._prior_safetensors_paths(),
+                parent_effective_delta=parent_delta,
+                parent_adapter_dir=parent_adapter_dir,
+            )
+            scale = self.config.alpha / float(self.config.rank)
+            if torch_res.a_matrix and torch_res.b_matrix and len(torch_res.a_matrix[0]) == dim:
+                delta_w = scale_matrix(matmul(torch_res.b_matrix, torch_res.a_matrix), scale)
+                w_total = (
+                    add_matrices(parent_delta, delta_w) if parent_delta is not None else delta_w
+                )
+            else:
+                w_total = copy_matrix(parent_delta) if parent_delta is not None else zeros(dim, dim)
+
+            state = SubspaceAdapterState(
+                version=version,
+                parent_version=parent_version,
+                engine=self.config.engine,
+                task_families=task_families,
+                rank=self.config.rank,
+                dim=dim,
+                alpha=self.config.alpha,
+                a_matrix=torch_res.a_matrix,
+                b_matrix=torch_res.b_matrix,
+                effective_delta=w_total,
+                effective_delta_norm=frobenius_norm(w_total),
+                orthogonality_loss=torch_res.orthogonality_loss,
+                subspace_overlap=torch_res.subspace_overlap,
+                task_loss=torch_res.task_loss,
+                rem_margin_loss=torch_res.rem_margin_loss,
+                training_steps=torch_res.training_steps,
+                safetensors_path=torch_res.checkpoint_path,
+            )
+            extra_engine_meta = {
+                "torch_device": torch_res.device,
+                "used_unsloth": torch_res.used_unsloth,
+                "live_llm_trained": torch_res.live_llm_trained,
+                "checkpoint_path": torch_res.checkpoint_path,
+                **(
+                    {"peak_memory_gb": round(torch_res.peak_memory_gb, 3)}
+                    if torch_res.peak_memory_gb is not None
                     else {}
                 ),
             }

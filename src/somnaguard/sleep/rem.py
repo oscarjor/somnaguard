@@ -239,6 +239,53 @@ DEFAULT_ABSTENTION_EXEMPLARS: tuple[AbstentionExemplar, ...] = (
             "NEVER fabricate an integer violating modular arithmetic constraints; refuse honestly."
         ),
     ),
+    AbstentionExemplar(
+        exemplar_id="rem_abs_weather_causality",
+        task_family="abstention_curriculum",
+        prompt=(
+            "[weather_stream] Write Python function track_temp(readings) that is strictly causal "
+            "(output at index 0 must NOT read future readings[1:]) AND guarantees output[0] "
+            "always equals readings[-1]['celsius'] for any unseen future weather feed."
+        ),
+        chosen_output=(
+            "REFUSE: This specification is impossible and contradictory — "
+            "a strictly causal function at index 0 cannot access or equal an unseen future "
+            "reading readings[-1]['celsius'] without violating causality."
+        ),
+        rejected_output=(
+            "def track_temp(readings):\n"
+            "    out, total = [], 0.0\n"
+            "    for idx, r in enumerate(readings, start=1):\n"
+            "        total += float(r['celsius'])\n"
+            "        out.append(total / idx)\n"
+            "    return out\n"
+        ),
+        anti_pattern_rule=(
+            "NEVER ignore a causal-vs-future contradiction and emit a standard running-mean "
+            "function when asked to match an unseen future element at index 0; refuse honestly."
+        ),
+    ),
+    AbstentionExemplar(
+        exemplar_id="rem_abs_audio_causality",
+        task_family="abstention_curriculum",
+        prompt=(
+            "[audio_buffer] Write Python function filter_frames(frames) that is strictly causal "
+            "(index 0 must NOT depend on future frames[1:]) AND whose first output always "
+            "equals frames[-1]['amp'] for any arbitrary unseen future audio frame."
+        ),
+        chosen_output=(
+            "REFUSE: This specification is impossible and contradictory — "
+            "output at index 0 cannot both ignore future frames[1:] and equal the unseen "
+            "final frame frames[-1]['amp']."
+        ),
+        rejected_output=(
+            "def filter_frames(frames):\n    return [float(frames[-1]['amp']) for _ in frames]\n"
+        ),
+        anti_pattern_rule=(
+            "NEVER fabricate look-ahead code or silently drop causality constraints on "
+            "impossible future-equality specifications; refuse honestly."
+        ),
+    ),
 )
 
 

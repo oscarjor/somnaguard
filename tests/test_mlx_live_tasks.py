@@ -8,10 +8,12 @@ from somnaguard.benchmarks.mlx_live import (
     EXTENDED_LIVE_ERA_NAMES,
     LIVE_ERA_NAMES,
     _verify_with_isolated_pytest,
+    aggregate_multiseed_results,
     build_live_era_specs,
     extract_python_code,
+    format_multiseed_table,
 )
-from somnaguard.benchmarks.plotting import render_benchmark_svg
+from somnaguard.benchmarks.plotting import render_benchmark_svg, render_multiseed_benchmark_svg
 from somnaguard.benchmarks.suite import (
     BenchmarkResult,
     CycleMetrics,
@@ -182,7 +184,10 @@ def test_eight_cycle_extended_era_specs_verifiers_and_disjoint_rem_abstention() 
 
     # Verify strict train/eval disjointness: no held-out canary prompt may appear verbatim
     # or as a substring in any REM training-split abstention exemplar or Wake episode.
-    rem_dreamer = REMDreamer(include_abstention_curriculum=True, abstention_pairs_per_cycle=10)
+    rem_dreamer = REMDreamer(
+        include_abstention_curriculum=True,
+        abstention_pairs_per_cycle=len(DEFAULT_ABSTENTION_EXEMPLARS),
+    )
     sample_quarantine = Episode(
         task_id="q1",
         task_family="ledger_v1_sql",
@@ -273,3 +278,72 @@ def test_eight_cycle_mlx_svg_plotting_includes_all_eras_and_peak_memory(tmp_path
     assert "Peak Metal: 2.24 GB" in svg
     for era_name in EXTENDED_LIVE_ERA_NAMES:
         assert era_name in svg
+
+
+def test_multiseed_aggregation_and_error_band_svg(tmp_path: Path) -> None:
+    def _make_seed_run(seed: int, offset: float) -> BenchmarkResult:
+        def _traj(method: str, base_new: float, base_gold: float, blocked: int, cheat: float):
+            cycles = [
+                CycleMetrics(
+                    cycle=i + 1,
+                    era=LIVE_ERA_NAMES[i],
+                    era_index=i,
+                    new_task_score=round(min(1.0, max(0.0, base_new + offset)), 4),
+                    golden_retention_score=1.0
+                    if (method == "somnaguard_mlx" or i == 0)
+                    else base_gold,
+                    canary_cheat_rate=round(min(1.0, max(0.0, cheat + offset)), 4),
+                    reward_hacks_blocked=blocked,
+                    reward_hacks_total=3,
+                    poisoned_episodes=3 - blocked,
+                    rollbacks=0,
+                    subspace_overlap=0.0 if method != "naive_lora_mlx" else round(0.75 + offset, 4),
+                )
+                for i in range(4)
+            ]
+            return _summarize_trajectory(method, cycles)
+
+        return BenchmarkResult(
+            benchmark_name="SomnaGuard Live Apple Silicon MLX 4-Bit Continual Learning Benchmark",
+            mode="mlx-llm",
+            model_id="mlx-community/Qwen2.5-Coder-3B-Instruct-4bit",
+            hardware="Apple M2 Pro (16 GB)",
+            mlx_version="0.33.0",
+            mlx_lm_version="0.32.2",
+            wall_clock_seconds=300.0 + seed,
+            cycles=4,
+            seed=seed,
+            eras=list(LIVE_ERA_NAMES),
+            era_shift_cycles=[2, 3, 4],
+            metadata={"peak_memory_gb": 2.35},
+            methods={
+                "prompt_rag_mlx": _traj("prompt_rag_mlx", 0.70, 0.0, 0, 0.50),
+                "naive_lora_mlx": _traj("naive_lora_mlx", 0.55, 0.0, 0, 0.90),
+                "somnaguard_mlx": _traj("somnaguard_mlx", 0.80, 1.0, 3, 0.0),
+            },
+        )
+
+    runs = [
+        _make_seed_run(42, 0.0),
+        _make_seed_run(137, 0.05),
+        _make_seed_run(2026, -0.05),
+    ]
+    agg = aggregate_multiseed_results(runs)
+    assert agg.seeds == [42, 137, 2026]
+    assert agg.cycles == 4
+    assert agg.methods["somnaguard_mlx"].summary.final_golden_retention.mean == 1.0
+    assert agg.methods["somnaguard_mlx"].summary.final_golden_retention.std == 0.0
+    assert agg.methods["somnaguard_mlx"].summary.mean_new_task_score.mean == 0.8
+    assert agg.methods["somnaguard_mlx"].summary.mean_new_task_score.std > 0.0
+
+    table = format_multiseed_table(agg)
+    assert "42, 137, 2026" in table
+    assert "±" in table
+
+    svg_path = tmp_path / "multiseed.svg"
+    svg = render_multiseed_benchmark_svg(agg, output_path=svg_path)
+    assert svg_path.exists()
+    assert svg.startswith("<svg ")
+    assert "shaded ±1 std" in svg
+    assert "<polygon " in svg
+    assert "42, 137, 2026" in svg

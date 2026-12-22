@@ -935,7 +935,8 @@ class MLXOrthogonalLoRAEngine:
                             continue
                         seen_cpo_prompts.add(p_txt)
                         cpo_source_pairs.append(pair)
-                        if len(cpo_source_pairs) >= 6:
+                        max_cpo_pairs = max(6, self.rem_steps_per_cycle)
+                        if len(cpo_source_pairs) >= max_cpo_pairs:
                             break
 
                 if use_composed_olora and cpo_source_pairs and self.rem_steps_per_cycle > 0:
