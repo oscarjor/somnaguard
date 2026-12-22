@@ -103,6 +103,11 @@ class OrthogonalLoRAConfig(BaseModel):
     lora_layers: int = Field(default=8, ge=1)
     ortho_lambda: float = Field(default=0.5, ge=0.0)
     dpo_beta: float = Field(default=0.1, gt=0.0)
+    cpo_beta: float = Field(default=0.35, gt=0.0)
+    cpo_weight: float = Field(default=0.25, ge=0.0)
+    cpo_margin: float = Field(default=0.2, ge=0.0)
+    rem_steps_per_cycle: int = Field(default=5, ge=0)
+    rem_lr_multiplier: float = Field(default=0.2, gt=0.0)
     learning_rate: float = Field(default=1e-4, gt=0.0)
     iters_per_cycle: int = Field(default=40, ge=1)
     batch_size: int = Field(default=1, ge=1)
@@ -153,9 +158,14 @@ class OrthogonalLoRAConfig(BaseModel):
                 model_id="mlx-community/Qwen2.5-Coder-7B-Instruct-4bit",
                 rank=8,
                 alpha=16.0,
-                lora_layers=8,
+                lora_layers=4,
                 ortho_lambda=0.5,
                 dpo_beta=0.1,
+                cpo_beta=0.35,
+                cpo_weight=0.25,
+                cpo_margin=0.2,
+                rem_steps_per_cycle=5,
+                rem_lr_multiplier=0.2,
                 learning_rate=1e-4,
                 iters_per_cycle=40,
                 batch_size=1,
@@ -648,6 +658,11 @@ class OrthogonalLoRABackend(ConsolidationBackend):
                 lora_layers=self.config.lora_layers,
                 ortho_lambda=self.config.ortho_lambda,
                 dpo_beta=self.config.dpo_beta,
+                cpo_beta=self.config.cpo_beta,
+                cpo_weight=self.config.cpo_weight,
+                cpo_margin=self.config.cpo_margin,
+                rem_steps_per_cycle=self.config.rem_steps_per_cycle,
+                rem_lr_multiplier=self.config.rem_lr_multiplier,
                 learning_rate=self.config.learning_rate,
                 iters_per_cycle=self.config.iters_per_cycle,
                 batch_size=self.config.batch_size,
@@ -706,6 +721,11 @@ class OrthogonalLoRABackend(ConsolidationBackend):
                 "metal_device": mlx_res.metal_device,
                 "live_llm_trained": mlx_res.live_llm_trained,
                 "safetensors_path": mlx_res.adapter_safetensors_path,
+                **(
+                    {"peak_memory_gb": round(mlx_res.peak_memory_gb, 3)}
+                    if mlx_res.peak_memory_gb is not None
+                    else {}
+                ),
             }
         else:
             state = self._subspace_engine.train_cycle(

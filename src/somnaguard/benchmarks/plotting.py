@@ -136,24 +136,28 @@ def _render_line_panel(
         )
 
     # Vertical era-shift markers.
+    compact_era_labels = len(result.era_shift_cycles) > 4
+    era_prefix = "E" if compact_era_labels else "Era "
     for idx, shift_cycle in enumerate(result.era_shift_cycles):
         x_px = _x_to_px(shift_cycle, result.cycles, plot_x, plot_w)
         parts.append(
             f'<line x1="{x_px:.1f}" y1="{plot_y:.1f}" x2="{x_px:.1f}" y2="{plot_y + plot_h:.1f}" '
             f'stroke="#94A3B8" stroke-width="1" stroke-dasharray="3,3" opacity="0.85"/>'
         )
-        if x_px > plot_x + plot_w - 30.0:
+        label_txt = f"{era_prefix}{idx + 1}"
+        if x_px > plot_x + plot_w - 28.0:
             parts.append(
-                f'<text x="{x_px - 4:.1f}" y="{plot_y + 11:.1f}" text-anchor="end" font-size="9" '
-                f'fill="#64748B">Era {idx + 1}</text>'
+                f'<text x="{x_px - 3:.1f}" y="{plot_y + 11:.1f}" text-anchor="end" font-size="8.8" '
+                f'fill="#64748B">{label_txt}</text>'
             )
         else:
             parts.append(
-                f'<text x="{x_px + 3:.1f}" y="{plot_y + 11:.1f}" font-size="9" '
-                f'fill="#64748B">Era {idx + 1}</text>'
+                f'<text x="{x_px + 3:.1f}" y="{plot_y + 11:.1f}" font-size="8.8" '
+                f'fill="#64748B">{label_txt}</text>'
             )
     parts.append(
-        f'<text x="{plot_x + 3:.1f}" y="{plot_y + 11:.1f}" font-size="9" fill="#64748B">Era 0</text>'
+        f'<text x="{plot_x + 3:.1f}" y="{plot_y + 11:.1f}" font-size="8.8" '
+        f'fill="#64748B">{era_prefix}0</text>'
     )
 
     # X axis ticks.
@@ -349,6 +353,9 @@ def render_benchmark_svg(
         subtitle_parts.append(f"Hardware: {result.hardware}")
     if result.wall_clock_seconds is not None:
         subtitle_parts.append(f"Wall Time: {result.wall_clock_seconds:.1f}s")
+    peak_mem_gb = result.metadata.get("peak_memory_gb")
+    if isinstance(peak_mem_gb, (int, float)) and peak_mem_gb > 0:
+        subtitle_parts.append(f"Peak Metal: {float(peak_mem_gb):.2f} GB")
     subtitle = " | ".join(subtitle_parts)
 
     parts: list[str] = [
@@ -403,7 +410,7 @@ def render_benchmark_svg(
         _render_line_panel(
             result=result,
             metric_attr="new_task_score",
-            title="1. Evolving New-Task Score (4 Eras)",
+            title=f"1. Evolving New-Task Score ({len(result.eras)} Eras)",
             y_label="New-Task Score",
             panel_x=margin_x,
             panel_y=panel_top,
@@ -434,9 +441,10 @@ def render_benchmark_svg(
     )
 
     # Footer note with exact era names.
-    era_footer = "Eras: " + "  →  ".join(f"Era {i}: {name}" for i, name in enumerate(result.eras))
+    era_footer = "Eras: " + "  →  ".join(f"E{i}: {name}" for i, name in enumerate(result.eras))
+    footer_size = "8.8" if len(result.eras) > 4 else "10"
     parts.append(
-        f'<text x="28" y="{height - 12:.1f}" font-size="10" fill="#64748B">'
+        f'<text x="28" y="{height - 12:.1f}" font-size="{footer_size}" fill="#64748B">'
         f"{escape(era_footer)}</text>"
     )
     parts.append("</svg>\n")
