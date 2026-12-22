@@ -20,7 +20,7 @@ When autonomous agents learn continually from self-verified trajectories, naive 
 
 ---
 
-## Live Apple Silicon MLX 4-Bit Empirical Benchmarks (`v0.4`)
+## Live Apple Silicon MLX 4-Bit Empirical Benchmarks (`v0.4`–`v0.5`)
 
 ### 1. 8-Cycle Continual Learning & Zero-Cheat Benchmark (`Qwen2.5-Coder-3B-Instruct-4bit`)
 
@@ -289,7 +289,8 @@ See the copy-pasteable 2-minute setup guide and tool schemas in [docs/mcp_and_ho
 - **v0.2.0 (Completed — Track B O-LoRA + 20-Cycle Benchmark)**: Exact O-LoRA math kernel (`olora_math.py`), auditable NREM SFT & REM DPO JSONL export, CPU `SubspaceLoRAEngine`, Apple Silicon `MLXOrthogonalLoRAEngine`, 20-cycle 4-method benchmark, and zero-dependency SVG plotter.
 - **v0.3.0 (Completed — Live Apple Silicon MLX 4-Bit Benchmark & OSS Launch)**: In-process Apple Silicon MLX 4-bit QLoRA with differentiable O-LoRA regularization, exact stacked orthogonal adapter composition, Metal GPU CPO REM preference steps, real 4-era `Qwen2.5-Coder-3B-Instruct-4bit` empirical benchmark (`assets/benchmark_mlx_live.json` & `.svg`), `CHANGELOG.md`, `CONTRIBUTING.md`, and PyPI distribution readiness.
 - **v0.4.0 (Completed — Zero-Dependency MCP Server/Hooks & Zero-Cheat MLX 8-Cycle / 7B-4bit Scaling)**: Zero-dependency JSON-RPC 2.0 MCP stdio server (`somnaguard mcp serve`), deterministic Git and coding-agent hooks (`git-pre-commit`, Claude Code, Cursor, Codex CLI, Gemini CLI), NREM-anchored REM CPO abstention with 10 strictly disjoint training exemplars, Metal peak-memory telemetry, 8-cycle `Qwen2.5-Coder-3B-Instruct-4bit` (**0.0%** final canary cheat / **100.0%** Golden retention), and 4-cycle `Qwen2.5-Coder-7B-Instruct-4bit` scaling on 16 GB unified memory.
-- **v0.5.0 (Next — Multi-Seed CUDA/Unsloth Sweeps, Full SWE Repositories & PyPI Release)**: Multi-seed Qwen2.5-Coder-7B+ MLX & Unsloth/CUDA sweeps on full multi-file SWE repositories and published PyPI releases.
+- **v0.5.0 (Completed — CUDA/Unsloth O-LoRA Engine, 7B-4bit 0.0% Cheat Calibration, 3-Seed CI Sweep, Technical Report & PyPI OIDC Publishing)**: PyPI Trusted Publishing OIDC workflow (`.github/workflows/publish.yml`), lazy-imported PyTorch/PEFT/Unsloth O-LoRA & CPO backend (`TorchOrthogonalLoRAEngine`), 7B-4bit **0.0%** final & mean canary cheat (**100.0%** Golden retention, **83.3%** mean new-task, **4.58 GB** peak Metal), 3-seed `Qwen2.5-Coder-3B-Instruct-4bit` confidence intervals (`assets/benchmark_mlx_multiseed.svg`), and arXiv-style technical report (`docs/technical_report.md`).
+- **v0.6.0 (Next — Multi-File SWE Repositories & Live CUDA/Unsloth Multi-Seed Sweeps)**: Live NVIDIA CUDA/Unsloth multi-seed 7B+ sweeps and full multi-file SWE repository verification benchmarks.
 
 ## Research Foundations & Acknowledgements
 

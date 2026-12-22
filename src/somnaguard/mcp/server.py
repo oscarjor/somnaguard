@@ -60,7 +60,7 @@ def _package_version() -> str:
     try:
         return importlib_metadata.version("somnaguard")
     except importlib_metadata.PackageNotFoundError:
-        return "0.4.0"
+        return "0.5.0"
 
 
 def resolve_db_path(db_path: str | Path | None = None) -> str:

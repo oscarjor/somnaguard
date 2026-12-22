@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "somnaguard"
-version = "0.4.0"
+version = "0.5.0"
 description = "Verified wake/sleep continual learning kernel with anti-reward-hacking defenses and Orthogonal-LoRA (O-LoRA) consolidation for autonomous AI agents."
 readme = "README.md"
 license = { text = "MIT" }

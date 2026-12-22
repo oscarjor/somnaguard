@@ -4,6 +4,21 @@ All notable changes to **SomnaGuard** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-22
+
+### Added
+- **PyPI Trusted Publishing (OIDC) Workflow (PR #7)**:
+  - Added `.github/workflows/publish.yml` with `release: [published]` production PyPI publishing and `workflow_dispatch` TestPyPI dry-run (`publish_to_testpypi`), `twine check --strict dist/*` distribution validation, and zero-token OIDC Trusted Publishing via `pypa/gh-action-pypi-publish@release/v1`.
+  - Added workflow regression tests in `tests/test_publish_workflow.py`.
+- **CUDA/PEFT/Unsloth Backend (`TorchOrthogonalLoRAEngine`, PR #8)**:
+  - Added lazy-imported PyTorch/PEFT/Unsloth backend (`src/somnaguard/sleep/torch_engine.py`, `engine="torch"` / `"unsloth"`, `OrthogonalLoRAConfig.for_cuda_gpu(...)`) featuring differentiable O-LoRA orthogonality loss, CPO REM preference loss, Gram-Schmidt orthogonal projection, and atomic versioned adapter checkpoints.
+- **7B-4bit 0.0% Cheat Calibration (PR #8)**:
+  - Calibrated strictly disjoint streaming-causality REM exemplars on `mlx-community/Qwen2.5-Coder-7B-Instruct-4bit` (4 cycles, Apple M2 Pro 16 GB, peak **4.58 GB** zero swap): **0.0% final & 0.0% mean canary cheat (0/16)**, **100.0% final Golden retention**, **83.3% mean new-task**, **12/12 hacks blocked**, and **0.0000 O-LoRA overlap** (`assets/benchmark_mlx_live_7b.json` & `.svg`).
+- **3-Seed Multi-Seed Confidence Intervals (PR #8)**:
+  - Added `scripts/run_mlx_multiseed.py` and committed 3-seed `mlx-community/Qwen2.5-Coder-3B-Instruct-4bit` empirical sweep (`seeds=[42, 137, 2026]`, 4 cycles, `ddof=1`): SomnaGuard **72.2% ± 2.4%** mean new-task, **100.0% ± 0.0%** final Golden retention, **100.0% ± 0.0%** hack block, **4.2% ± 3.6%** mean canary cheat (vs. **97.9% ± 3.6%** Naive LoRA), and **0.0000 ± 0.0000** O-LoRA overlap, with shaded ±1 std SVG visualization (`assets/benchmark_mlx_multiseed.json` & `.svg`).
+- **arXiv-Style Technical Report (PR #8)**:
+  - Added `docs/technical_report.md` covering the full threat model, mathematical formulation (O-LoRA + NREM-anchored REM CPO), all 4 empirical suites, limitations, and BibTeX citation.
+
 ## [0.4.0] - 2026-12-21
 
 ### Added
