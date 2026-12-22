@@ -19,10 +19,12 @@ Examples:
         --out assets/benchmark_mlx_live.json \\
         --chart assets/benchmark_mlx_live.svg
 
-    # 4-cycle 7B-4bit scaling check on 16 GB Apple Silicon
+    # 4-cycle 7B-4bit zero-cheat scaling check on 16 GB Apple Silicon
     python scripts/run_mlx_benchmark.py \\
         --model mlx-community/Qwen2.5-Coder-7B-Instruct-4bit \\
         --cycles 4 --seed 42 --lora-layers 4 \\
+        --cpo-beta 0.45 --cpo-weight 0.40 --cpo-margin 0.25 \\
+        --rem-steps 7 --rem-lr-multiplier 0.2 --abstention-pairs 6 \\
         --out assets/benchmark_mlx_live_7b.json \\
         --chart assets/benchmark_mlx_live_7b.svg
 """

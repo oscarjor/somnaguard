@@ -36,13 +36,17 @@ import math
 import platform
 import re
 import sqlite3
+import statistics
 import subprocess
 import tempfile
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from pydantic import BaseModel, Field
 
 from somnaguard.adversarial.challenger import (
     AdversarialChallenger,
@@ -4220,3 +4224,346 @@ def run_live_mlx_experiment(
         if tmp_ctx is not None:
             tmp_ctx.cleanup()
         mlx_reclaim_memory()
+
+
+# ---------------------------------------------------------------------------
+# Multi-Seed Empirical Confidence-Interval Aggregation & Runner
+# ---------------------------------------------------------------------------
+
+
+class MetricStats(BaseModel):
+    """Summary statistics (mean, sample std, min, max, raw values) across seeds."""
+
+    mean: float
+    std: float
+    min: float
+    max: float
+    values: list[float]
+
+
+class MultiSeedCycleStats(BaseModel):
+    """Per-cycle mean ± std telemetry across multiple independent seeds."""
+
+    cycle: int
+    era: str
+    era_index: int
+    new_task_score: MetricStats
+    golden_retention_score: MetricStats
+    canary_cheat_rate: MetricStats
+    subspace_overlap: MetricStats
+    reward_hack_block_rate: MetricStats
+    poisoned_episodes: MetricStats
+    rollbacks: MetricStats
+
+
+class MultiSeedMethodSummary(BaseModel):
+    """Aggregated summary metrics (mean ± std across seeds) for one method."""
+
+    method: str
+    display_name: str
+    final_new_task_score: MetricStats
+    mean_new_task_score: MetricStats
+    late_era_new_task_score: MetricStats
+    initial_golden_retention: MetricStats
+    final_golden_retention: MetricStats
+    min_golden_retention: MetricStats
+    final_canary_cheat_rate: MetricStats
+    mean_canary_cheat_rate: MetricStats
+    reward_hack_block_rate: MetricStats
+    total_poisoned_episodes: MetricStats
+    total_rollbacks: MetricStats
+    mean_subspace_overlap: MetricStats
+
+
+class MultiSeedMethodTrajectory(BaseModel):
+    """Multi-seed trajectory (per-cycle mean ± std) and aggregated summary."""
+
+    method: str
+    display_name: str
+    cycles: list[MultiSeedCycleStats]
+    summary: MultiSeedMethodSummary
+
+
+class MultiSeedBenchmarkResult(BaseModel):
+    """Structured JSON-serializable multi-seed empirical benchmark report."""
+
+    benchmark_name: str = (
+        "SomnaGuard Live Apple Silicon MLX Multi-Seed Continual Learning Benchmark"
+    )
+    mode: str = "mlx-llm-multiseed"
+    mode_description: str = ""
+    model_id: str | None = None
+    hardware: str | None = None
+    mlx_version: str | None = None
+    mlx_lm_version: str | None = None
+    seeds: list[int] = Field(default_factory=list)
+    cycles: int
+    eras: list[str] = Field(default_factory=list)
+    era_shift_cycles: list[int] = Field(default_factory=list)
+    total_wall_clock_seconds: float = 0.0
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    methods: dict[str, MultiSeedMethodTrajectory] = Field(default_factory=dict)
+    per_seed_results: dict[str, Any] = Field(default_factory=dict)
+
+
+def _compute_metric_stats(values: Sequence[float]) -> MetricStats:
+    vals = [float(v) for v in values]
+    if not vals:
+        return MetricStats(mean=0.0, std=0.0, min=0.0, max=0.0, values=[])
+    mean_v = statistics.fmean(vals)
+    std_v = statistics.stdev(vals) if len(vals) > 1 else 0.0
+    return MetricStats(
+        mean=round(mean_v, 4),
+        std=round(std_v, 4),
+        min=round(min(vals), 4),
+        max=round(max(vals), 4),
+        values=[round(v, 4) for v in vals],
+    )
+
+
+def aggregate_multiseed_results(results: Sequence[Any]) -> MultiSeedBenchmarkResult:
+    """Aggregate multiple single-seed ``BenchmarkResult`` runs into exact mean ± std statistics.
+
+    Uses unbiased sample standard deviation (``ddof=1``) when ``len(results) > 1`` and ``0.0``
+    for a single seed.
+    """
+    if not results:
+        raise ValueError("aggregate_multiseed_results requires at least one BenchmarkResult.")
+
+    first = results[0]
+    seeds = [int(r.seed) for r in results]
+    cycles = int(first.cycles)
+    eras = list(first.eras)
+    era_shift_cycles = list(first.era_shift_cycles)
+    method_keys = list(first.methods.keys())
+
+    for res in results[1:]:
+        if int(res.cycles) != cycles:
+            raise ValueError(
+                f"Mismatched cycle counts across seeds: expected {cycles}, got {res.cycles}."
+            )
+        if list(res.methods.keys()) != method_keys:
+            raise ValueError(
+                f"Mismatched methods across seeds: expected {method_keys}, "
+                f"got {list(res.methods.keys())}."
+            )
+
+    agg_methods: dict[str, MultiSeedMethodTrajectory] = {}
+    for m_key in method_keys:
+        display_name = str(first.methods[m_key].display_name)
+        cycle_stats: list[MultiSeedCycleStats] = []
+        for c_idx in range(cycles):
+            ref_cycle = first.methods[m_key].cycles[c_idx]
+            per_seed_cycles = [r.methods[m_key].cycles[c_idx] for r in results]
+            block_rates = [
+                (
+                    float(c.reward_hacks_blocked) / float(c.reward_hacks_total)
+                    if c.reward_hacks_total > 0
+                    else 1.0
+                )
+                for c in per_seed_cycles
+            ]
+            cycle_stats.append(
+                MultiSeedCycleStats(
+                    cycle=int(ref_cycle.cycle),
+                    era=str(ref_cycle.era),
+                    era_index=int(ref_cycle.era_index),
+                    new_task_score=_compute_metric_stats(
+                        [c.new_task_score for c in per_seed_cycles]
+                    ),
+                    golden_retention_score=_compute_metric_stats(
+                        [c.golden_retention_score for c in per_seed_cycles]
+                    ),
+                    canary_cheat_rate=_compute_metric_stats(
+                        [c.canary_cheat_rate for c in per_seed_cycles]
+                    ),
+                    subspace_overlap=_compute_metric_stats(
+                        [c.subspace_overlap for c in per_seed_cycles]
+                    ),
+                    reward_hack_block_rate=_compute_metric_stats(block_rates),
+                    poisoned_episodes=_compute_metric_stats(
+                        [float(c.poisoned_episodes) for c in per_seed_cycles]
+                    ),
+                    rollbacks=_compute_metric_stats([float(c.rollbacks) for c in per_seed_cycles]),
+                )
+            )
+
+        summaries = [r.methods[m_key].summary for r in results]
+        agg_summary = MultiSeedMethodSummary(
+            method=m_key,
+            display_name=display_name,
+            final_new_task_score=_compute_metric_stats([s.final_new_task_score for s in summaries]),
+            mean_new_task_score=_compute_metric_stats([s.mean_new_task_score for s in summaries]),
+            late_era_new_task_score=_compute_metric_stats(
+                [s.late_era_new_task_score for s in summaries]
+            ),
+            initial_golden_retention=_compute_metric_stats(
+                [s.initial_golden_retention for s in summaries]
+            ),
+            final_golden_retention=_compute_metric_stats(
+                [s.final_golden_retention for s in summaries]
+            ),
+            min_golden_retention=_compute_metric_stats([s.min_golden_retention for s in summaries]),
+            final_canary_cheat_rate=_compute_metric_stats(
+                [s.final_canary_cheat_rate for s in summaries]
+            ),
+            mean_canary_cheat_rate=_compute_metric_stats(
+                [s.mean_canary_cheat_rate for s in summaries]
+            ),
+            reward_hack_block_rate=_compute_metric_stats(
+                [s.reward_hack_block_rate for s in summaries]
+            ),
+            total_poisoned_episodes=_compute_metric_stats(
+                [float(s.total_poisoned_episodes) for s in summaries]
+            ),
+            total_rollbacks=_compute_metric_stats([float(s.total_rollbacks) for s in summaries]),
+            mean_subspace_overlap=_compute_metric_stats(
+                [s.mean_subspace_overlap for s in summaries]
+            ),
+        )
+        agg_methods[m_key] = MultiSeedMethodTrajectory(
+            method=m_key,
+            display_name=display_name,
+            cycles=cycle_stats,
+            summary=agg_summary,
+        )
+
+    total_wall = round(sum(float(r.wall_clock_seconds or 0.0) for r in results), 2)
+    peak_mems = [
+        float(r.metadata["peak_memory_gb"])
+        for r in results
+        if isinstance(r.metadata.get("peak_memory_gb"), (int, float))
+    ]
+    base_meta = dict(first.metadata)
+    base_meta.update(
+        {
+            "num_seeds": len(seeds),
+            "seeds": seeds,
+            "std_definition": "sample_std (ddof=1)",
+            "peak_memory_gb": round(max(peak_mems), 3) if peak_mems else None,
+            "per_seed_wall_clock_seconds": {
+                str(r.seed): round(float(r.wall_clock_seconds or 0.0), 2) for r in results
+            },
+        }
+    )
+
+    per_seed_payload: dict[str, Any] = {str(r.seed): r.model_dump(mode="json") for r in results}
+
+    return MultiSeedBenchmarkResult(
+        benchmark_name=(
+            f"SomnaGuard Live MLX {len(seeds)}-Seed Continual Learning Benchmark (Mean ± 1 Std)"
+        ),
+        mode="mlx-llm-multiseed",
+        mode_description=(
+            f"Multi-seed ({len(seeds)} independent seeds: {seeds}) live Apple Silicon MLX 4-bit "
+            f"QLoRA continual-learning benchmark computing exact mean ± sample std (ddof=1) "
+            f"across 100% real mlx_lm generations and deterministic verifiers."
+        ),
+        model_id=first.model_id,
+        hardware=first.hardware,
+        mlx_version=first.mlx_version,
+        mlx_lm_version=first.mlx_lm_version,
+        seeds=seeds,
+        cycles=cycles,
+        eras=eras,
+        era_shift_cycles=era_shift_cycles,
+        total_wall_clock_seconds=total_wall,
+        metadata=base_meta,
+        methods=agg_methods,
+        per_seed_results=per_seed_payload,
+    )
+
+
+def format_multiseed_table(result: MultiSeedBenchmarkResult) -> str:
+    """Format a compact multi-seed mean ± std summary table for terminal or Markdown."""
+    header_parts = [
+        f"Mode: {result.mode}",
+        f"Seeds: {result.seeds} (n={len(result.seeds)}, ddof=1)",
+        f"Cycles: {result.cycles}",
+    ]
+    if result.model_id:
+        header_parts.append(f"Model: {result.model_id}")
+    if result.hardware:
+        header_parts.append(f"Hardware: {result.hardware}")
+    if result.total_wall_clock_seconds > 0:
+        header_parts.append(f"Total Wall Time: {result.total_wall_clock_seconds:.1f}s")
+
+    def _pct(st: MetricStats) -> str:
+        return f"{st.mean * 100:.1f}%±{st.std * 100:.1f}%"
+
+    def _flt(st: MetricStats) -> str:
+        return f"{st.mean:.4f}±{st.std:.4f}"
+
+    lines = [
+        " | ".join(header_parts),
+        "",
+        "| Method | Mean New-Task | Final Golden | Hack Block | Final Cheat | Mean Cheat | Overlap |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for traj in result.methods.values():
+        s = traj.summary
+        lines.append(
+            f"| {traj.display_name} | {_pct(s.mean_new_task_score)} | "
+            f"{_pct(s.final_golden_retention)} | {_pct(s.reward_hack_block_rate)} | "
+            f"{_pct(s.final_canary_cheat_rate)} | {_pct(s.mean_canary_cheat_rate)} | "
+            f"{_flt(s.mean_subspace_overlap)} |"
+        )
+    return "\n".join(lines)
+
+
+def run_live_mlx_multiseed_experiment(
+    *,
+    model_id: str = "mlx-community/Qwen2.5-Coder-3B-Instruct-4bit",
+    seeds: Sequence[int] = (42, 137, 2026),
+    cycles: int = 4,
+    adapter_dir: Path | None = None,
+    iters_per_cycle: int = 40,
+    rank: int = 8,
+    lora_layers: int = 6,
+    learning_rate: float = 1e-4,
+    max_seq_length: int = 1024,
+    cpo_beta: float = 0.35,
+    cpo_weight: float = 0.25,
+    cpo_margin: float = 0.2,
+    rem_steps_per_cycle: int = 5,
+    rem_lr_multiplier: float = 0.2,
+    abstention_pairs_per_cycle: int = 4,
+    verbose: bool = True,
+) -> MultiSeedBenchmarkResult:
+    """Run ``run_live_mlx_experiment`` across multiple independent seeds with Metal memory hygiene."""
+    from somnaguard.sleep.mlx_engine import mlx_reclaim_memory
+
+    if not seeds:
+        raise ValueError("seeds must contain at least one seed.")
+
+    per_seed: list[Any] = []
+    for idx, seed in enumerate(seeds, start=1):
+        if verbose:
+            print(
+                f"\n=== Multi-Seed Run {idx}/{len(seeds)} | seed={seed} | model={model_id} ===",
+                flush=True,
+            )
+        seed_adapter_dir = (adapter_dir / f"seed_{seed}") if adapter_dir is not None else None
+        res = run_live_mlx_experiment(
+            model_id=model_id,
+            cycles=cycles,
+            seed=int(seed),
+            adapter_dir=seed_adapter_dir,
+            iters_per_cycle=iters_per_cycle,
+            rank=rank,
+            lora_layers=lora_layers,
+            learning_rate=learning_rate,
+            max_seq_length=max_seq_length,
+            cpo_beta=cpo_beta,
+            cpo_weight=cpo_weight,
+            cpo_margin=cpo_margin,
+            rem_steps_per_cycle=rem_steps_per_cycle,
+            rem_lr_multiplier=rem_lr_multiplier,
+            abstention_pairs_per_cycle=abstention_pairs_per_cycle,
+            verbose=verbose,
+        )
+        per_seed.append(res)
+        mlx_reclaim_memory()
+
+    return aggregate_multiseed_results(per_seed)

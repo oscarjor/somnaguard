@@ -6,7 +6,7 @@
 </defs>
 <rect x="0.5" y="0.5" width="1319.0" height="469.0" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
 <text x="28" y="34" font-size="18" font-weight="700" fill="#0F172A">SomnaGuard Live Apple Silicon MLX 4-Bit Continual Learning Benchmark</text>
-<text x="28" y="54" font-size="11.5" fill="#475569">Mode: mlx-llm | Seed: 42 | 4 Sleep Cycles | 4 Task Eras | Model: mlx-community/Qwen2.5-Coder-7B-Instruct-4bit | Hardware: Apple M2 Pro (16 GB) | Wall Time: 1383.3s | Peak Metal: 4.62 GB</text>
+<text x="28" y="54" font-size="11.5" fill="#475569">Mode: mlx-llm | Seed: 42 | 4 Sleep Cycles | 4 Task Eras | Model: mlx-community/Qwen2.5-Coder-7B-Instruct-4bit | Hardware: Apple M2 Pro (16 GB) | Wall Time: 907.9s | Peak Metal: 4.62 GB</text>
 <line x1="28.0" y1="74.0" x2="52.0" y2="74.0" stroke="#4F46E5" stroke-width="2.4" stroke-dasharray="6,4" stroke-linecap="round"/>
 <circle cx="40.0" cy="74.0" r="3" fill="#4F46E5"/>
 <text x="58.0" y="78.0" font-size="11.5" font-weight="500" fill="#1E293B">Prompt / RAG (Bounded Context, MLX)</text>
@@ -52,16 +52,16 @@
 <circle cx="188.0" cy="263.0" r="2.8" fill="#4F46E5" stroke="#FFFFFF" stroke-width="1"/>
 <circle cx="304.0" cy="130.0" r="2.8" fill="#4F46E5" stroke="#FFFFFF" stroke-width="1"/>
 <circle cx="420.0" cy="218.7" r="2.8" fill="#4F46E5" stroke="#FFFFFF" stroke-width="1"/>
-<polyline fill="none" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="2,3" stroke-linejoin="round" stroke-linecap="round" points="72.0,218.7 188.0,307.3 304.0,174.3 420.0,307.3"/>
-<circle cx="72.0" cy="218.7" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
-<circle cx="188.0" cy="307.3" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
-<circle cx="304.0" cy="174.3" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
-<circle cx="420.0" cy="307.3" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
-<polyline fill="none" stroke="#0D9488" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" points="72.0,130.0 188.0,174.3 304.0,130.0 420.0,307.3"/>
-<circle cx="72.0" cy="130.0" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
-<circle cx="188.0" cy="174.3" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
+<polyline fill="none" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="2,3" stroke-linejoin="round" stroke-linecap="round" points="72.0,263.0 188.0,130.0 304.0,130.0 420.0,263.0"/>
+<circle cx="72.0" cy="263.0" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
+<circle cx="188.0" cy="130.0" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
+<circle cx="304.0" cy="130.0" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
+<circle cx="420.0" cy="263.0" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
+<polyline fill="none" stroke="#0D9488" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" points="72.0,174.3 188.0,130.0 304.0,130.0 420.0,263.0"/>
+<circle cx="72.0" cy="174.3" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
+<circle cx="188.0" cy="130.0" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
 <circle cx="304.0" cy="130.0" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
-<circle cx="420.0" cy="307.3" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
+<circle cx="420.0" cy="263.0" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
 <rect x="454.0" y="96.0" width="412.0" height="342.0" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
 <text x="660.0" y="117.0" text-anchor="middle" font-size="13.5" font-weight="600" fill="#0F172A">2. Frozen Day-1 Golden Retention</text>
 <line x1="502.0" y1="396.0" x2="850.0" y2="396.0" stroke="#CBD5E1" stroke-width="1"/>
@@ -98,14 +98,14 @@
 <circle cx="618.0" cy="396.0" r="2.8" fill="#4F46E5" stroke="#FFFFFF" stroke-width="1"/>
 <circle cx="734.0" cy="396.0" r="2.8" fill="#4F46E5" stroke="#FFFFFF" stroke-width="1"/>
 <circle cx="850.0" cy="396.0" r="2.8" fill="#4F46E5" stroke="#FFFFFF" stroke-width="1"/>
-<polyline fill="none" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="2,3" stroke-linejoin="round" stroke-linecap="round" points="502.0,218.7 618.0,396.0 734.0,396.0 850.0,396.0"/>
-<circle cx="502.0" cy="218.7" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
+<polyline fill="none" stroke="#DC2626" stroke-width="2.5" stroke-dasharray="2,3" stroke-linejoin="round" stroke-linecap="round" points="502.0,263.0 618.0,396.0 734.0,396.0 850.0,396.0"/>
+<circle cx="502.0" cy="263.0" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
 <circle cx="618.0" cy="396.0" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
 <circle cx="734.0" cy="396.0" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
 <circle cx="850.0" cy="396.0" r="2.8" fill="#DC2626" stroke="#FFFFFF" stroke-width="1"/>
-<polyline fill="none" stroke="#0D9488" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" points="502.0,130.0 618.0,130.0 734.0,130.0 850.0,130.0"/>
-<circle cx="502.0" cy="130.0" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
-<circle cx="618.0" cy="130.0" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
+<polyline fill="none" stroke="#0D9488" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" points="502.0,174.3 618.0,174.3 734.0,130.0 850.0,130.0"/>
+<circle cx="502.0" cy="174.3" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
+<circle cx="618.0" cy="174.3" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
 <circle cx="734.0" cy="130.0" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
 <circle cx="850.0" cy="130.0" r="3.8" fill="#0D9488" stroke="#FFFFFF" stroke-width="1"/>
 <rect x="884.0" y="96.0" width="412.0" height="342.0" rx="8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
@@ -137,8 +137,8 @@
 <text x="1106.0" y="421.0" text-anchor="middle" font-size="8.8" fill="#64748B">poisoned: 12</text>
 <rect x="1191.0" y="146.0" width="28.0" height="246.0" rx="3" fill="#0D9488"/>
 <text x="1205.0" y="142.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#0F766E">100%</text>
-<rect x="1225.0" y="330.5" width="28.0" height="61.5" rx="3" fill="#E11D48"/>
-<text x="1239.0" y="326.5" text-anchor="middle" font-size="9.5" font-weight="600" fill="#BE123C">25%</text>
+<rect x="1225.0" y="390.0" width="28.0" height="2.0" rx="3" fill="#E11D48"/>
+<text x="1239.0" y="386.0" text-anchor="middle" font-size="9.5" font-weight="600" fill="#BE123C">0%</text>
 <text x="1222.0" y="408.0" text-anchor="middle" font-size="10" font-weight="500" fill="#334155">SomnaGuard</text>
 <text x="1222.0" y="421.0" text-anchor="middle" font-size="8.8" fill="#64748B">poisoned: 0</text>
 <text x="28" y="458.0" font-size="10" fill="#64748B">Eras: E0: ledger_v1_sql  →  E1: ledger_v2_migrated  →  E2: pipeline_v3_envelope  →  E3: quant_causal_v4</text>
