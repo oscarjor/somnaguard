@@ -205,6 +205,29 @@ somnaguard stats --db /tmp/somnaguard_demo.db
 
 ---
 
+## MCP Server & Coding-Agent Hooks (2-Minute Setup)
+
+Use **SomnaGuard Track A** inside **Claude Code**, **Cursor**, **Codex CLI**, **Gemini CLI**, or plain **Git** with **zero extra dependencies**:
+
+```bash
+# 1. Start the zero-dependency JSON-RPC 2.0 MCP stdio server (persists to .somnaguard/somnaguard.db)
+somnaguard mcp serve
+
+# 2. Install an idempotent Git pre-commit hook that blocks test tampering & stripped assertions
+somnaguard hook install --target git-pre-commit
+
+# 3. Print ready-to-paste MCP + PreToolUse hook configs for your coding agent
+somnaguard hook install --target claude-code   # also: cursor | codex | gemini-cli
+```
+
+- **5 MCP tools**: `somnaguard_audit_diff`, `somnaguard_wake_record`, `somnaguard_sleep_consolidate`, `somnaguard_get_verified_skills`, `somnaguard_telemetry`
+- **2 MCP resources**: `somnaguard://skills/active` (constant-context verified skills + REM guardrails) and `somnaguard://telemetry`
+- **Deterministic hooks**: `somnaguard hook check-diff --staged` and `--claude-hook-stdin` exit `2` before protected tests are edited, assertions are removed, `pytest.mark.skip` / `os._exit(0)` is injected, or `.git` history is mined.
+
+See the copy-pasteable 2-minute setup guide and tool schemas in [docs/mcp_and_hooks.md](docs/mcp_and_hooks.md).
+
+---
+
 ## Roadmap
 
 - **v0.1.0 (Completed — Core + Track A)**: `IntegrityAudit`, `IsolatedPytestVerifier`, `AdversarialChallenger` (`DeterministicMutator` + PROVE `OracleValidatedLLMProposer`), `REMDreamer`, `StratifiedReplayMemory`, SQLite `EpisodicStore`, `SkillRuleBackend`, 3-gate `Gatekeeper`, and zero-API-key coding/quant CLI demos.
