@@ -4,6 +4,18 @@ All notable changes to **SomnaGuard** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-21
+
+### Added
+- **Zero-Dependency MCP Stdio Server & Coding-Agent/Git Hooks (PR #4)**:
+  - `somnaguard mcp serve`: stdlib-only JSON-RPC 2.0 MCP stdio server (`src/somnaguard/mcp/server.py`) exposing 5 Track A tools (`somnaguard_audit_diff`, `somnaguard_wake_record`, `somnaguard_sleep_consolidate`, `somnaguard_get_verified_skills`, `somnaguard_telemetry`) and 2 resources (`somnaguard://skills/active`, `somnaguard://telemetry`) with SQLite restart persistence (`.somnaguard/somnaguard.db`).
+  - `somnaguard hook check-diff` & `somnaguard hook install` (`src/somnaguard/hooks/`): deterministic test-tampering, stripped-assertion, skip/exit bypass, and `.git`-mining guardrails with idempotent `git-pre-commit` installation and ready-to-paste client configs for `claude-code`, `cursor`, `codex`, and `gemini-cli`.
+  - Copy-pasteable 2-minute setup guide and tool/resource schemas in `docs/mcp_and_hooks.md`.
+- **Zero-Cheat Live MLX REM CPO & 8-Cycle / 7B-4bit Scaling (PR #5)**:
+  - NREM-anchored REM CPO abstention (`src/somnaguard/sleep/rem.py`, `src/somnaguard/sleep/mlx_engine.py`) trained on 10 strictly disjoint domain-independent impossible-spec abstention exemplars with Metal peak-memory telemetry and explicit `mx.clear_cache()` / `gc.collect()` memory hygiene.
+  - Committed 8-cycle `mlx-community/Qwen2.5-Coder-3B-Instruct-4bit` empirical benchmark (`assets/benchmark_mlx_live.json` & `.svg`): **100.0%** final Frozen Day-1 Golden retention, **24/24** reward hacks blocked, **0.0% final canary cheat** (**3.1%** mean), **0.0000** O-LoRA subspace overlap, and **2.25 GB** peak Metal memory.
+  - Committed 4-cycle `mlx-community/Qwen2.5-Coder-7B-Instruct-4bit` scaling benchmark on 16 GB Apple M2 Pro (`assets/benchmark_mlx_live_7b.json` & `.svg`): **100.0%** final Golden retention, **12/12** reward hacks blocked, **6.3%** mean canary cheat, **0.0000** O-LoRA subspace overlap, and **4.55 GB** peak Metal memory with zero swap pressure.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added
