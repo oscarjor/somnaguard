@@ -1,5 +1,16 @@
 """SomnaGuard: Verified Wake/Sleep Continual Learning Kernel."""
 
+from somnaguard.adapters import (
+    AgentCallable,
+    AgentRunResult,
+    AnthropicMessagesClientProtocol,
+    ContextFormatter,
+    OpenAIChatClientProtocol,
+    SomnaGuardAgent,
+    from_anthropic_client,
+    from_callable,
+    from_openai_client,
+)
 from somnaguard.adversarial.challenger import (
     AdversarialChallenger,
     AdversarialProbe,
@@ -68,17 +79,21 @@ from somnaguard.verifier.sandbox import (
     IsolatedPytestVerifier,
 )
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "AdversarialChallenger",
     "AdversarialProbe",
     "AdversarialProbeResult",
     "AdversarialReport",
+    "AgentCallable",
+    "AgentRunResult",
+    "AnthropicMessagesClientProtocol",
     "BenchmarkResult",
     "CallableVerifier",
     "CandidateArtifact",
     "ConsolidationBackend",
+    "ContextFormatter",
     "ContrastPair",
     "CycleMetrics",
     "DEFAULT_PROTECTED_GLOBS",
@@ -99,6 +114,7 @@ __all__ = [
     "IsolatedPytestVerifier",
     "MethodSummary",
     "MethodTrajectory",
+    "OpenAIChatClientProtocol",
     "OracleValidatedLLMProposer",
     "OrthogonalLoRABackend",
     "OrthogonalLoRAConfig",
@@ -108,6 +124,7 @@ __all__ = [
     "SkillRule",
     "SkillRuleBackend",
     "SleepCycleReport",
+    "SomnaGuardAgent",
     "SomnaGuardMCPServer",
     "SomnaGuardOrchestrator",
     "StratifiedReplayMemory",
@@ -121,6 +138,9 @@ __all__ = [
     "export_benchmark_png",
     "export_sleep_datasets",
     "format_benchmark_table",
+    "from_anthropic_client",
+    "from_callable",
+    "from_openai_client",
     "install_git_pre_commit",
     "orthogonality_grad",
     "orthogonality_loss",

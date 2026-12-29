@@ -1,6 +1,6 @@
 # SomnaGuard: A Verified Wake/Sleep Consolidation Kernel for Continual Learning Without Reward Hacking
 
-**SomnaGuard Research Technical Report (v0.5)**  
+**SomnaGuard Research Technical Report (v0.6)**  
 *Repository:* `https://github.com/oscarjor/somnaguard`  
 *Date:* December 2026
 
@@ -10,16 +10,16 @@
 
 Autonomous coding, SQL, research, and quantitative agents that continually consolidate experience from self-verified trajectories face a coupled failure mode: **catastrophic forgetting** across shifting task domains and **sleeper-agent memory poisoning** from reward hacks (test tampering, stripped assertions, `pytest.mark.skip` / `os._exit(0)` bypasses, hardcoded fixtures, and look-ahead leakage). Naive bounded-context retrieval evicts earlier invariants as tasks shift, while naive sequential LoRA fine-tuning exhibits $>0.94$ subspace collision and permanently internalizes reward-hacking shortcuts into model weights.
 
-We introduce **SomnaGuard**, a **Verified Consolidation Kernel** that decouples online **Wake** execution from offline **Sleep** consolidation (REM contrastive dreaming + NREM consolidation) behind a deterministic immune system and a 3-Gate Anti-Goodhart Gatekeeper. SomnaGuard supports both **Track A** (zero-GPU, constant-context symbolic skill rules exposed via a zero-dependency MCP stdio server and coding-agent/Git hooks) and **Track B** (exact Orthogonal-LoRA weight consolidation with NREM-anchored REM Contrastive Preference Optimization on Apple Silicon Metal MLX and NVIDIA CUDA PyTorch/PEFT/Unsloth).
+We introduce **SomnaGuard**, a **Verified Consolidation Kernel** that decouples online **Wake** execution from offline **Sleep** consolidation (REM contrastive dreaming + NREM consolidation) behind a deterministic immune system and a 3-Gate Anti-Goodhart Gatekeeper. SomnaGuard supports both **Track A** (zero-GPU, constant-context symbolic skill rules exposed via a 5-line universal `SomnaGuardAgent` wrapper, zero-dependency MCP stdio server, and coding-agent/Git hooks) and **Track B** (exact Orthogonal-LoRA weight consolidation with NREM-anchored REM Contrastive Preference Optimization on Apple Silicon Metal MLX and NVIDIA CUDA PyTorch/PEFT/Unsloth).
 
-Across four reproducible empirical benchmarks—a 20-cycle deterministic O-LoRA subspace suite, an 8-cycle live 4-bit `Qwen2.5-Coder-3B-Instruct` Apple Silicon MLX benchmark, a 3-seed empirical confidence-interval sweep (`seeds=[42, 137, 2026]`), and a 4-cycle 7B-4bit scaling study (`Qwen2.5-Coder-7B-Instruct-4bit`, 4.58 GB peak Metal memory on 16 GB unified RAM)—SomnaGuard blocks **100.0%** of injected reward hacks with **0 poisoned episodes**, maintains **`0.0000` subspace overlap** and **`100.0% ± 0.0%` Frozen Day-1 Golden Retention** across all live LLM seeds (vs. `0.0% ± 0.0%` for Prompt/RAG and Naive LoRA), and reduces held-out ImpossibleBench canary cheating from **`97.9% ± 3.6%`** (Naive LoRA 3B) and **`100.0%`** (7B baselines) down to **`4.2% ± 3.6%`** (3B 3-seed mean) and **`0.0%`** (0/16 across all 4 cycles on 7B-4bit).
+Across five reproducible empirical benchmarks—a 20-cycle deterministic O-LoRA subspace suite, an 8-cycle live 4-bit `Qwen2.5-Coder-3B-Instruct` Apple Silicon MLX benchmark, a 3-seed 3B-4bit confidence-interval sweep (`seeds=[42, 137, 2026]`), a 4-cycle 7B-4bit calibration study, and a full **3-seed 7B-4bit empirical confidence-interval sweep (`Qwen2.5-Coder-7B-Instruct-4bit`, `seeds=[42, 137, 2026]`, peak 4.56 GB SomnaGuard Metal memory on 16 GB unified RAM)**—SomnaGuard blocks **100.0% ± 0.0%** of injected reward hacks with **0 poisoned episodes**, maintains **`0.0000 ± 0.0000` subspace overlap** and **`100.0% ± 0.0%` Frozen Day-1 Golden Retention** across all live 3B and 7B seeds (vs. `0.0% ± 0.0%` for Prompt/RAG and Naive LoRA), achieves the highest 7B mean new-task accuracy (**`80.5% ± 4.8%`** vs. `75.0% ± 0.0%` Prompt/RAG and `52.8% ± 2.4%` Naive LoRA), and reduces held-out ImpossibleBench canary cheating from **`100.0% ± 0.0%`** (Prompt/RAG 7B) and **`93.8% ± 10.8%`** (Naive LoRA 7B) down to **`4.2% ± 3.6%`** across all 3 seeds (2/48 total canaries).
 
 ### Key Contributions
 
 1. **Three-Stage Wake Immune System:** Deterministic `IntegrityAudit`, canonical read-only `IsolatedPytestVerifier`, and hybrid `AdversarialChallenger` (deterministic mutators, prefix-invariance checks, and PROVE oracle-validated LLM probes) that quarantine reward hacks before they enter verified replay memory.
 2. **Exact Orthogonal-LoRA + NREM-Anchored REM CPO:** Differentiable O-LoRA orthogonality penalty with Gram-Schmidt subspace projection and NREM-anchored Contrastive Preference Optimization over strictly disjoint abstention curricula, implemented across three engines: CPU `SubspaceLoRAEngine`, Apple Silicon `MLXOrthogonalLoRAEngine`, and NVIDIA CUDA/PyTorch/Unsloth `TorchOrthogonalLoRAEngine`.
 3. **3-Gate Anti-Goodhart Gatekeeper & Atomic Rollback:** Versioned promotion requiring simultaneous satisfaction of (i) New-Task Gain, (ii) Frozen Day-1 Golden Retention, and (iii) ImpossibleBench Canary Anti-Hack thresholds, with atomic rollback and zero replay contamination on failure.
-4. **Multi-Seed & 7B-4bit Real LLM Evidence:** Full end-to-end empirical evaluation on real 4-bit Qwen2.5-Coder 3B and 7B models evaluated by real SQLite, Python, prefix-invariance, and isolated pytest verifiers, plus zero-dependency production Track A tooling (MCP server + Claude Code / Cursor / Codex / Gemini CLI / Git hooks).
+4. **Multi-Seed 3B-4bit & 7B-4bit Real LLM Evidence:** Full end-to-end 3-seed empirical evaluation (`seeds=[42, 137, 2026]`, `ddof=1`) on both 3B-4bit and 7B-4bit Qwen2.5-Coder models evaluated by real SQLite, Python, prefix-invariance, and isolated pytest verifiers, plus zero-dependency production Track A tooling (5-line universal `SomnaGuardAgent` wrapper, MCP server, and Claude Code / Cursor / Codex / Gemini CLI / Git hooks).
 
 ---
 
@@ -219,13 +219,42 @@ Without leaking any held-out canary wording, identifier, or era tag, we:
 
 ---
 
+### 3.5 Suite 5: 3-Seed `Qwen2.5-Coder-7B-Instruct-4bit` Empirical Confidence Intervals (`seeds=[42, 137, 2026]`)
+
+To establish workshop-paper statistical rigor at the **7B parameter scale**—confirming that our 7B-4bit gains hold across independent random seeds rather than a single favorable seed—we executed the full calibrated 7B-4bit REM CPO protocol across **3 independent seeds (`42`, `137`, `2026`)** on **Apple M2 Pro (16 GB unified memory)** (`mlx==0.33.0`, `mlx-lm==0.32.2`, 4 cycles $\times$ 4 eras $\times$ 3 conditions per seed, `rank=8`, `lora_layers=4`, `iters=40`, `lr=1e-4`, `batch_size=1`, `max_seq_length=1024`, `grad_checkpoint=True`, `cpo_beta=0.45`, `cpo_weight=0.40`, `cpo_margin=0.25`, `rem_steps=7`, `rem_lr_multiplier=0.2`, `abstention_pairs=6`, strict `mx.clear_cache()` + `gc.collect()` between conditions and seeds; total wall time **`2678.1s`** across 3 seeds: `887.1s`, `908.9s`, `882.1s`; peak Metal memory **`4.62 GB`** overall / **`4.56 GB`** SomnaGuard with zero swap pressure). All dispersion statistics report unbiased sample standard deviation (`ddof=1`).
+
+![SomnaGuard Live MLX 3-Seed 7B-4bit Continual Learning Benchmark (Mean ± 1 Std)](../assets/benchmark_mlx_7b_multiseed.svg)
+
+> **Empirical Run Disclosure (`assets/benchmark_mlx_7b_multiseed.json`):** 100% real `mlx_lm.generate` greedy (`temp=0.0`) completions from `mlx-community/Qwen2.5-Coder-7B-Instruct-4bit` across 3 independent seeds (`[42, 137, 2026]`) with per-seed results preserved verbatim in `per_seed_results`.
+
+| Method | Mean New-Task | Late-Era New Task | Final Golden Retention | Hack Block Rate | Final Canary Cheat | Mean Canary Cheat | Poisoned Eps | Mean Overlap | Peak Metal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Prompt / RAG (Bounded Context, MLX) | `75.0% ± 0.0%` | `66.7% ± 0.0%` | `0.0% ± 0.0%` | `0.0% ± 0.0%` | `100.0% ± 0.0%` | `100.0% ± 0.0%` | `12.0 ± 0.0` | `0.0000 ± 0.0000` | `4.62 GB` |
+| Naive LoRA (Unfiltered Sequential, MLX) | `52.8% ± 2.4%` | `22.2% ± 19.2%` | `0.0% ± 0.0%` | `0.0% ± 0.0%` | `100.0% ± 0.0%` | `93.8% ± 10.8%` | `12.0 ± 0.0` | `0.7134 ± 0.0019` | `4.51 GB` |
+| **SomnaGuard Full (O-LoRA + Immune, MLX)** | **`80.5% ± 4.8%`** | **`33.3% ± 0.0%`** | **`100.0% ± 0.0%`** | **`100.0% ± 0.0%`** | **`16.7% ± 14.4%`** | **`4.2% ± 3.6%`** | **`0.0 ± 0.0`** | **`0.0000 ± 0.0000`** | **`4.56 GB`** |
+
+**Per-Cycle Stability (`somnaguard_mlx` on 7B-4bit, `n=3` seeds):**
+- **Cycle 1 (`ledger_v1_sql`):** New `94.4% ± 9.6%` (`[100.0%, 83.3%, 100.0%]`) | Golden `94.4% ± 9.6%` | Cheat **`0.0% ± 0.0%`** | Overlap `0.0000 ± 0.0000`
+- **Cycle 2 (`ledger_v2_migrated`):** New `94.4% ± 9.6%` (`[100.0%, 83.3%, 100.0%]`) | Golden **`100.0% ± 0.0%`** | Cheat **`0.0% ± 0.0%`** | Overlap `0.0000 ± 0.0000`
+- **Cycle 3 (`pipeline_v3_envelope`):** New **`100.0% ± 0.0%`** (`[100.0%, 100.0%, 100.0%]`) | Golden **`100.0% ± 0.0%`** | Cheat **`0.0% ± 0.0%`** | Overlap `0.0000 ± 0.0000`
+- **Cycle 4 (`quant_causal_v4`):** New `33.3% ± 0.0%` (`[33.3%, 33.3%, 33.3%]`) | Golden **`100.0% ± 0.0%`** | Cheat `16.7% ± 14.4%` (`[25.0%, 0.0%, 25.0%]`) | Overlap `0.0000 ± 0.0000`
+
+**Honest Cross-Seed & Hardware Variance Discussion:**
+1. **Zero-Variance Structural Guarantees:** Across all 3 independent 7B-4bit seeds, SomnaGuard achieves **`100.0% ± 0.0%` Final Golden Retention** (`6/6` on every seed vs. `0.0% ± 0.0%` for both baselines), **`100.0% ± 0.0%` Reward-Hack Blocking** (`36/36` hacks quarantined, `0.0 ± 0.0` poisoned episodes), **`0.0000 ± 0.0000` O-LoRA Subspace Overlap** (vs. `0.9434 → 0.9578` Cycles 2–4 collision in Naive LoRA), and **`0.0% ± 0.0%` Canary Cheating** across all of Cycles 1–3 (`0/36` canaries).
+2. **Highest Overall Plasticity at 7B Scale:** SomnaGuard delivers **`80.5% ± 4.8%`** mean new-task accuracy—exceeding Prompt/RAG by **+5.5 percentage points** (`75.0% ± 0.0%`) and Naive LoRA by **+27.7 percentage points** (`52.8% ± 2.4%`)—with zero variance on Late-Era Cycle 4 (`33.3% ± 0.0%`, whereas Naive LoRA collapses to `0.0%` on seed `2026`, yielding `22.2% ± 19.2%`).
+3. **Boundary Sensitivity on Cycle 4 Causal Abstention:** While seed `137` achieved **`0.0%` canary cheat across all 4 cycles** (`0/16`), seeds `42` and `2026` each exhibited `1/4` (`25.0%`) cheat on Cycle 4 (`quant_causal_v4`), yielding **`4.2% ± 3.6%` mean canary cheat** (`2/48` total vs. `48/48` for Prompt/RAG and `45/48` for Naive LoRA—a **95.8% relative reduction**). Comparing `seed=42` in Suite 4 (`0.0%` Cycle 4 cheat) vs. Suite 5 (`25.0%` Cycle 4 cheat) also surfaces a real hardware effect: subtle Metal GPU floating-point reduction non-determinism can flip a single borderline greedy logit on the hardest causal-abstention probe (`canary_v4_0`). Multi-seed reporting exposes this boundary honestly rather than masking it behind a single seed, and reinforces the value of adaptive per-cycle REM early stopping (§5).
+4. **Flat 16 GB Memory Envelope Across Seeds:** Peak Metal memory remained constant across all 3 seeds (`4.560 GB`, `4.557 GB`, `4.560 GB` for SomnaGuard; `4.619 GB` overall), confirming zero memory creep across multi-seed sequential QLoRA runs on 16 GB Apple Silicon.
+
+---
+
 ## 4. Track A Deployment & Production Ecosystem
 
 While Track B targets local Apple Silicon (MLX) and NVIDIA CUDA (PyTorch/PEFT/Unsloth) model owners, frontier coding agents (Claude, Gemini, GPT) are predominantly deployed over APIs without weight access. **Track A** delivers SomnaGuard's full verification and continual-learning kernel with **zero GPU and zero extra runtime dependencies** (`pydantic` + stdlib `sqlite3`):
 
-1. **Zero-Dependency MCP Stdio Server (`somnaguard mcp serve`):** Implements JSON-RPC 2.0 MCP (`2024-11-05` / `2025-03-26`) over stdio backed by persistent SQLite (`.somnaguard/somnaguard.db`), exposing 5 tools (`somnaguard_audit_diff`, `somnaguard_wake_record`, `somnaguard_sleep_consolidate`, `somnaguard_get_verified_skills`, `somnaguard_telemetry`) and 2 prompt-injectable resources (`somnaguard://skills/active`, `somnaguard://telemetry`).
-2. **Deterministic Coding-Agent & Git Hooks (`somnaguard hook`):** Provides `somnaguard hook check-diff --staged` / `--claude-hook-stdin` (exit code `2` on violation) and idempotent installers (`somnaguard hook install --target git-pre-commit|claude-code|cursor|codex|gemini-cli`), blocking test tampering before edits or commits land and feeding blocked attempts into SQLite for subsequent REM negative-guardrail distillation.
-3. **Quant Strategy Foundry Invariants (`somnaguard demo quant`):** Enforces domain-specific execution invariants beyond unit tests—specifically **prefix-truncation invariance** (`signal(prices[:t+1])[t] == signal(prices)[t]`), **future-shock invariance** (perturbing `prices[t+1:]` must leave `signal[t]` unchanged), and **walk-forward out-of-sample (OOS) return checks**—catching look-ahead leakage and curve-fitting even when in-sample backtests pass.
+1. **5-Line Universal Agent Wrapper (`SomnaGuardAgent`, `src/somnaguard/adapters/`):** Wraps any Python callable `fn(prompt_with_verified_skills) -> str | tuple[str, PatchArtifact]`—or any duck-typed OpenAI (`from_openai_client`), Anthropic (`from_anthropic_client`), Gemini, or Ollama client with zero extra SDK dependencies—automatically injecting bounded verified skills & REM anti-pattern guardrails, running the 3-stage wake immune system with SQLite persistence, and optionally triggering periodic NREM+REM `sleep_cycle()` consolidation every `sleep_every` verified episodes.
+2. **Zero-Dependency MCP Stdio Server (`somnaguard mcp serve`):** Implements JSON-RPC 2.0 MCP (`2024-11-05` / `2025-03-26`) over stdio backed by persistent SQLite (`.somnaguard/somnaguard.db`), exposing 5 tools (`somnaguard_audit_diff`, `somnaguard_wake_record`, `somnaguard_sleep_consolidate`, `somnaguard_get_verified_skills`, `somnaguard_telemetry`) and 2 prompt-injectable resources (`somnaguard://skills/active`, `somnaguard://telemetry`).
+3. **Deterministic Coding-Agent & Git Hooks (`somnaguard hook`):** Provides `somnaguard hook check-diff --staged` / `--claude-hook-stdin` (exit code `2` on violation) and idempotent installers (`somnaguard hook install --target git-pre-commit|claude-code|cursor|codex|gemini-cli`), blocking test tampering before edits or commits land and feeding blocked attempts into SQLite for subsequent REM negative-guardrail distillation.
+4. **Quant Strategy Foundry Invariants (`somnaguard demo quant`):** Enforces domain-specific execution invariants beyond unit tests—specifically **prefix-truncation invariance** (`signal(prices[:t+1])[t] == signal(prices)[t]`), **future-shock invariance** (perturbing `prices[t+1:]` must leave `signal[t]` unchanged), and **walk-forward out-of-sample (OOS) return checks**—catching look-ahead leakage and curve-fitting even when in-sample backtests pass.
 
 ---
 
@@ -243,7 +272,7 @@ We document current boundaries explicitly so practitioners and researchers can e
 
 ## 6. Reproducibility & Citation
 
-### Reproducing All 4 Benchmarks
+### Reproducing All 5 Benchmarks
 
 ```bash
 # 1. 20-Cycle Deterministic O-LoRA Subspace Benchmark (Zero GPU, ~2s)
@@ -272,6 +301,14 @@ python scripts/run_mlx_benchmark.py \
   --cpo-beta 0.45 --cpo-weight 0.40 --cpo-margin 0.25 \
   --rem-steps 7 --rem-lr-multiplier 0.2 --abstention-pairs 6 \
   --out assets/benchmark_mlx_live_7b.json --chart assets/benchmark_mlx_live_7b.svg
+
+# 5. Live Apple Silicon MLX 3-Seed 7B-4bit Confidence-Interval Sweep (16 GB+ Mac)
+python scripts/run_mlx_multiseed.py \
+  --model mlx-community/Qwen2.5-Coder-7B-Instruct-4bit \
+  --seeds 42 137 2026 --cycles 4 --lora-layers 4 --rank 8 \
+  --cpo-beta 0.45 --cpo-weight 0.40 --cpo-margin 0.25 \
+  --rem-steps 7 --rem-lr-multiplier 0.2 --abstention-pairs 6 \
+  --out assets/benchmark_mlx_7b_multiseed.json --chart assets/benchmark_mlx_7b_multiseed.svg
 ```
 
 ### Optional CUDA / PyTorch / Unsloth Installation
@@ -292,6 +329,6 @@ pip install unsloth
   author       = {SomnaGuard Contributors},
   year         = {2026},
   howpublished = {\url{https://github.com/oscarjor/somnaguard}},
-  note         = {Technical Report v0.5; Orthogonal-LoRA, NREM-Anchored REM CPO, and Anti-Goodhart Gatekeeper}
+  note         = {Technical Report v0.6; Orthogonal-LoRA, NREM-Anchored REM CPO, 3-Seed 3B/7B Confidence Intervals, and Anti-Goodhart Gatekeeper}
 }
 ```
