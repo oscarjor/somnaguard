@@ -8,11 +8,21 @@ exact ``mean ± sample std (ddof=1)`` confidence intervals across seeds, writes
 with shaded ±1 std error bands (``assets/benchmark_mlx_multiseed.svg``).
 
 Example:
+    # 3B-4bit 3-seed confidence intervals
     python scripts/run_mlx_multiseed.py \\
         --model mlx-community/Qwen2.5-Coder-3B-Instruct-4bit \\
         --seeds 42 137 2026 --cycles 4 \\
         --out assets/benchmark_mlx_multiseed.json \\
         --chart assets/benchmark_mlx_multiseed.svg
+
+    # 7B-4bit 3-seed confidence intervals (16 GB-safe: lora_layers=4, calibrated REM CPO)
+    python scripts/run_mlx_multiseed.py \\
+        --model mlx-community/Qwen2.5-Coder-7B-Instruct-4bit \\
+        --seeds 42 137 2026 --cycles 4 --lora-layers 4 --rank 8 \\
+        --cpo-beta 0.45 --cpo-weight 0.40 --cpo-margin 0.25 \\
+        --rem-steps 7 --rem-lr-multiplier 0.2 --abstention-pairs 6 \\
+        --out assets/benchmark_mlx_7b_multiseed.json \\
+        --chart assets/benchmark_mlx_7b_multiseed.svg
 """
 
 from __future__ import annotations
@@ -83,26 +93,26 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--cpo-beta",
         type=float,
-        default=0.35,
-        help="REM CPO preference temperature beta (default: 0.35).",
+        default=None,
+        help="REM CPO preference temperature beta (default: 0.45 for 7B, 0.35 otherwise).",
     )
     parser.add_argument(
         "--cpo-weight",
         type=float,
-        default=0.25,
-        help="REM CPO preference margin loss weight (default: 0.25).",
+        default=None,
+        help="REM CPO preference margin loss weight (default: 0.40 for 7B, 0.25 otherwise).",
     )
     parser.add_argument(
         "--cpo-margin",
         type=float,
-        default=0.2,
-        help="REM CPO target CE margin between chosen and rejected (default: 0.2).",
+        default=None,
+        help="REM CPO target CE margin between chosen and rejected (default: 0.25 for 7B, 0.2 otherwise).",
     )
     parser.add_argument(
         "--rem-steps",
         type=int,
-        default=5,
-        help="REM CPO gradient steps per sleep cycle (default: 5).",
+        default=None,
+        help="REM CPO gradient steps per sleep cycle (default: 7 for 7B, 5 otherwise).",
     )
     parser.add_argument(
         "--rem-lr-multiplier",
@@ -113,8 +123,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--abstention-pairs",
         type=int,
-        default=4,
-        help="Training-split abstention curriculum pairs per sleep cycle (default: 4).",
+        default=None,
+        help="Training-split abstention curriculum pairs per sleep cycle (default: 6 for 7B, 4 otherwise).",
     )
     parser.add_argument(
         "--adapter-dir",
@@ -142,15 +152,33 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _is_7b_model(model_id: str) -> bool:
+    return "7b" in model_id.lower()
+
+
 def _resolve_lora_layers(model_id: str, explicit_layers: int | None) -> int:
     if explicit_layers is not None:
         return explicit_layers
-    return 4 if "7b" in model_id.lower() else 6
+    return 4 if _is_7b_model(model_id) else 6
+
+
+def _resolve_rem_defaults(args: argparse.Namespace) -> dict[str, float | int]:
+    is_7b = _is_7b_model(args.model)
+    return {
+        "cpo_beta": args.cpo_beta if args.cpo_beta is not None else (0.45 if is_7b else 0.35),
+        "cpo_weight": args.cpo_weight if args.cpo_weight is not None else (0.40 if is_7b else 0.25),
+        "cpo_margin": args.cpo_margin if args.cpo_margin is not None else (0.25 if is_7b else 0.2),
+        "rem_steps": args.rem_steps if args.rem_steps is not None else (7 if is_7b else 5),
+        "abstention_pairs": (
+            args.abstention_pairs if args.abstention_pairs is not None else (6 if is_7b else 4)
+        ),
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     lora_layers = _resolve_lora_layers(args.model, args.lora_layers)
+    rem = _resolve_rem_defaults(args)
     try:
         result = run_live_mlx_multiseed_experiment(
             model_id=args.model,
@@ -162,12 +190,12 @@ def main(argv: list[str] | None = None) -> int:
             lora_layers=lora_layers,
             learning_rate=args.learning_rate,
             max_seq_length=args.max_seq_length,
-            cpo_beta=args.cpo_beta,
-            cpo_weight=args.cpo_weight,
-            cpo_margin=args.cpo_margin,
-            rem_steps_per_cycle=args.rem_steps,
+            cpo_beta=float(rem["cpo_beta"]),
+            cpo_weight=float(rem["cpo_weight"]),
+            cpo_margin=float(rem["cpo_margin"]),
+            rem_steps_per_cycle=int(rem["rem_steps"]),
             rem_lr_multiplier=args.rem_lr_multiplier,
-            abstention_pairs_per_cycle=args.abstention_pairs,
+            abstention_pairs_per_cycle=int(rem["abstention_pairs"]),
             verbose=not args.quiet,
         )
     except ImportError as exc:

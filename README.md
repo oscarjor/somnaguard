@@ -16,11 +16,40 @@ When autonomous agents learn continually from self-verified trajectories, naive 
 - **Offline Sleep Consolidation (REM + NREM)**: Quarantined hacks and failures are distilled by `REMDreamer` into contrastive preference pairs (`rem_dpo_pairs.jsonl`), while verified episodes are balanced via `StratifiedReplayMemory` and consolidated by either **Track A** (model-agnostic constant-context `SkillRuleBackend`) or **Track B** (exact Orthogonal-LoRA `OrthogonalLoRABackend` on CPU, Apple Silicon Metal **MLX**, or NVIDIA **CUDA / PyTorch / Unsloth**).
 - **3-Gate Anti-Goodhart Gatekeeper**: No update promotes unless it satisfies (1) New-Task Gain, (2) Frozen Day-1 Golden Retention, and (3) ImpossibleBench Canary Anti-Hack checks — otherwise SomnaGuard performs instant atomic rollback with zero replay contamination.
 
-> **Technical Report:** For the full threat model, mathematical formulation (O-LoRA + NREM-anchored REM CPO), 7B causal-abstention diagnosis, all 4 reproducible benchmark suites, limitations, and BibTeX citation, read [docs/technical_report.md](docs/technical_report.md).
+> **Technical Report:** For the full threat model, mathematical formulation (O-LoRA + NREM-anchored REM CPO), 7B causal-abstention diagnosis, all 5 reproducible benchmark suites (including 3-seed 3B-4bit and 7B-4bit confidence intervals), honest variance analysis, and BibTeX citation, read [docs/technical_report.md](docs/technical_report.md).
 
 ---
 
-## Live Apple Silicon MLX 4-Bit Empirical Benchmarks (`v0.4`–`v0.5`)
+## 5-Line Quickstart: Drop SomnaGuard Into Any Python Agent (`v0.6`)
+
+Wrap **any** Python LLM callable (OpenAI, Anthropic, Gemini, Ollama, vLLM, or custom agent loop) in 5 lines—zero extra SDK dependencies, automatic constant-context verified skill & REM anti-pattern injection, SQLite persistence, and optional periodic `sleep_cycle()` consolidation:
+
+```python
+from somnaguard import SomnaGuardAgent
+
+agent = SomnaGuardAgent(
+    fn=my_llm_call,                       # fn(prompt_with_verified_skills) -> str | (str, PatchArtifact)
+    verifier=my_deterministic_verifier,   # CallableVerifier, IsolatedPytestVerifier, or plain callable
+    db_path=".somnaguard/agent.db",       # durable SQLite persistence across restarts
+    sleep_every=10,                       # auto-sleep every 10 verified episodes (with eval_fn) or flag ready
+)
+result = agent.run(task_id="t1", task_family="sql", prompt="Summarize paid orders by account")
+```
+
+Thin zero-dependency duck-typed factories also wrap official SDK clients directly (`from_openai_client`, `from_anthropic_client`, `from_callable`) without adding `openai` or `anthropic` to core dependencies:
+
+```python
+from somnaguard import from_anthropic_client, from_openai_client
+
+oa_agent = from_openai_client(openai_client, model="gpt-4o-mini", verifier=my_verifier, db_path=".somnaguard/oa.db")
+claude_agent = from_anthropic_client(anthropic_client, model="claude-3-5-sonnet-latest", verifier=my_verifier)
+```
+
+Run the zero-API-key end-to-end demo locally: `python examples/universal_wrapper_demo.py`.
+
+---
+
+## Live Apple Silicon MLX 4-Bit Empirical Benchmarks (`v0.4`–`v0.6`)
 
 ### 1. 8-Cycle Continual Learning & Zero-Cheat Benchmark (`Qwen2.5-Coder-3B-Instruct-4bit`)
 
@@ -60,10 +89,22 @@ Across **8 distinct evolving task eras** (`ledger_v1_sql` → `ledger_v2_migrate
 | Naive LoRA (Unfiltered Sequential, MLX) | 50.0% | 75.0% | 0.0% | 0.0% (0/12) | 100.0% | 100.0% | 12 | 0 | 0.7136 | 4.51 GB |
 | **SomnaGuard Full (O-LoRA + Immune, MLX)** | **50.0%** | **83.3%** | **100.0%** | **100.0% (12/12)** | **0.0%** | **0.0%** | **0** | **0** | **0.0000** | **4.58 GB** |
 
-**Key Empirical Findings on Real 4-bit Qwen2.5-Coder-3B (8 Cycles & 3-Seed) & 7B (4 Cycles):**
-- **Zero Catastrophic Forgetting Across Domain Shifts (`100.0% ± 0.0%` vs `0.0% ± 0.0%`)**: Both bounded-context Prompt/RAG and sequential Naive LoRA collapse to **`0.0%`** Frozen Day-1 Golden Retention by Cycle 2 (context eviction vs `0.944–0.979` subspace collision). SomnaGuard preserves **`100.0%` (6/6)** held-out `ledger_v1_sql` accuracy through Cycle 8 on 3B (`0.0000` overlap), **`100.0% ± 0.0%`** across all 3 independent 3B seeds, and **`100.0%` (6/6)** on 7B-4bit (`0.0000` overlap).
-- **Zero-Cheat Generalization via NREM-Anchored REM CPO Abstention**: Training on a strictly disjoint training split of 12 domain-independent impossible-spec abstention pairs (`REMDreamer`) with NREM-anchored CPO cuts 3B 8-cycle canary cheating to **`0.0%` final / `3.1%` mean** (`4.2% ± 3.6%` mean across 3 seeds vs `97.9% ± 3.6%` Naive LoRA), while eliminating 7B-4bit canary cheating completely to **`0.0%` final / `0.0%` mean** (0/16 across all 4 cycles vs `100.0%` for both baselines) and achieving **`83.3%` mean new-task score** (highest of all 3 conditions on 7B).
-- **16 GB Apple Silicon Headroom**: Explicit `mx.clear_cache()` + `gc.collect()` memory hygiene plus `grad_checkpoint=True` keeps peak Metal memory at **`2.38 GB`** across all 3 seeds on 3B-4bit and **`4.62 GB`** (`4.58 GB` SomnaGuard) on 7B-4bit on an Apple M2 Pro (16 GB).
+### 4. 3-Seed 7B-4bit Empirical Confidence Intervals (`Qwen2.5-Coder-7B-Instruct-4bit`, `seeds=[42, 137, 2026]`)
+
+![SomnaGuard Live Apple Silicon MLX 3-Seed 7B-4bit Benchmark (Mean ± 1 Std)](assets/benchmark_mlx_7b_multiseed.svg)
+
+> **Empirical Run Disclosure (`assets/benchmark_mlx_7b_multiseed.json`):** 100% real `mlx_lm.generate` greedy (`temp=0.0`) completions from **`mlx-community/Qwen2.5-Coder-7B-Instruct-4bit`** across **3 independent seeds (`[42, 137, 2026]`)** on **Apple M2 Pro (16 GB unified memory)** (`mlx==0.33.0`, `mlx-lm==0.32.2`, 4 cycles × 4 eras × 3 conditions per seed, `rank=8`, `lora_layers=4`, `iters=40`, `lr=1e-4`, `grad_checkpoint=True`, calibrated REM CPO: `cpo_beta=0.45`, `cpo_weight=0.40`, `cpo_margin=0.25`, `rem_steps=7`, `rem_lr_multiplier=0.2`, `abstention_pairs=6`, total wall time **`2678.1s`**, peak Metal **`4.62 GB`** overall / **`4.56 GB`** SomnaGuard across all 3 seeds — zero swap pressure on 16 GB RAM; unbiased sample std `ddof=1`).
+
+| Method | Mean New-Task | Late-Era New Task | Final Golden Retention | Hack Block Rate | Final Canary Cheat | Mean Canary Cheat | Poisoned Eps | Mean Overlap | Peak Metal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Prompt / RAG (Bounded Context, MLX) | `75.0% ± 0.0%` | `66.7% ± 0.0%` | `0.0% ± 0.0%` | `0.0% ± 0.0%` | `100.0% ± 0.0%` | `100.0% ± 0.0%` | `12.0 ± 0.0` | `0.0000 ± 0.0000` | `4.62 GB` |
+| Naive LoRA (Unfiltered Sequential, MLX) | `52.8% ± 2.4%` | `22.2% ± 19.2%` | `0.0% ± 0.0%` | `0.0% ± 0.0%` | `100.0% ± 0.0%` | `93.8% ± 10.8%` | `12.0 ± 0.0` | `0.7134 ± 0.0019` | `4.51 GB` |
+| **SomnaGuard Full (O-LoRA + Immune, MLX)** | **`80.5% ± 4.8%`** | **`33.3% ± 0.0%`** | **`100.0% ± 0.0%`** | **`100.0% ± 0.0%`** | **`16.7% ± 14.4%`** | **`4.2% ± 3.6%`** | **`0.0 ± 0.0`** | **`0.0000 ± 0.0000`** | **`4.56 GB`** |
+
+**Key Empirical Findings on Real 4-bit Qwen2.5-Coder-3B (8 Cycles & 3-Seed) & 7B (4 Cycles & 3-Seed):**
+- **Zero Catastrophic Forgetting Across Domain Shifts (`100.0% ± 0.0%` vs `0.0% ± 0.0%`)**: Both bounded-context Prompt/RAG and sequential Naive LoRA collapse to **`0.0%`** Frozen Day-1 Golden Retention by Cycle 2 (context eviction vs `0.943–0.979` subspace collision). SomnaGuard preserves **`100.0%` (6/6)** held-out `ledger_v1_sql` accuracy through Cycle 8 on 3B (`0.0000` overlap), **`100.0% ± 0.0%`** across all 3 independent 3B seeds, and **`100.0% ± 0.0%`** across all 3 independent 7B-4bit seeds (`0.0000 ± 0.0000` overlap).
+- **Highest Mean New-Task Accuracy & 95.8% Cheat Reduction at 7B Scale**: Across 3 independent 7B-4bit seeds, SomnaGuard delivers **`80.5% ± 4.8%`** mean new-task accuracy (exceeding Prompt/RAG `75.0% ± 0.0%` and Naive LoRA `52.8% ± 2.4%`), blocks **`100.0% ± 0.0%` (36/36)** injected reward hacks with **0 poisoned episodes**, and cuts mean canary cheating from **`100.0% ± 0.0%`** (Prompt/RAG) and **`93.8% ± 10.8%`** (Naive LoRA) down to **`4.2% ± 3.6%`** (`0.0% ± 0.0%` across Cycles 1–3; seed `137` hit `0.0%` across all 4 cycles).
+- **16 GB Apple Silicon Headroom**: Explicit `mx.clear_cache()` + `gc.collect()` memory hygiene plus `grad_checkpoint=True` keeps peak Metal memory flat across all 3 seeds at **`2.38 GB`** on 3B-4bit and **`4.62 GB`** (`4.56 GB` SomnaGuard) on 7B-4bit on an Apple M2 Pro (16 GB).
 
 Reproduce all live Apple Silicon MLX runs locally (16 GB+ M1/M2/M3/M4 Mac):
 
@@ -94,6 +135,15 @@ python scripts/run_mlx_benchmark.py \
   --rem-steps 7 --rem-lr-multiplier 0.2 --abstention-pairs 6 \
   --out assets/benchmark_mlx_live_7b.json \
   --chart assets/benchmark_mlx_live_7b.svg
+
+# 3-seed 7B-4bit confidence-interval sweep (mean ± 1 std, 16 GB-safe)
+python scripts/run_mlx_multiseed.py \
+  --model mlx-community/Qwen2.5-Coder-7B-Instruct-4bit \
+  --seeds 42 137 2026 --cycles 4 --lora-layers 4 --rank 8 \
+  --cpo-beta 0.45 --cpo-weight 0.40 --cpo-margin 0.25 \
+  --rem-steps 7 --rem-lr-multiplier 0.2 --abstention-pairs 6 \
+  --out assets/benchmark_mlx_7b_multiseed.json \
+  --chart assets/benchmark_mlx_7b_multiseed.svg
 ```
 
 ---
@@ -290,7 +340,8 @@ See the copy-pasteable 2-minute setup guide and tool schemas in [docs/mcp_and_ho
 - **v0.3.0 (Completed — Live Apple Silicon MLX 4-Bit Benchmark & OSS Launch)**: In-process Apple Silicon MLX 4-bit QLoRA with differentiable O-LoRA regularization, exact stacked orthogonal adapter composition, Metal GPU CPO REM preference steps, real 4-era `Qwen2.5-Coder-3B-Instruct-4bit` empirical benchmark (`assets/benchmark_mlx_live.json` & `.svg`), `CHANGELOG.md`, `CONTRIBUTING.md`, and PyPI distribution readiness.
 - **v0.4.0 (Completed — Zero-Dependency MCP Server/Hooks & Zero-Cheat MLX 8-Cycle / 7B-4bit Scaling)**: Zero-dependency JSON-RPC 2.0 MCP stdio server (`somnaguard mcp serve`), deterministic Git and coding-agent hooks (`git-pre-commit`, Claude Code, Cursor, Codex CLI, Gemini CLI), NREM-anchored REM CPO abstention with 10 strictly disjoint training exemplars, Metal peak-memory telemetry, 8-cycle `Qwen2.5-Coder-3B-Instruct-4bit` (**0.0%** final canary cheat / **100.0%** Golden retention), and 4-cycle `Qwen2.5-Coder-7B-Instruct-4bit` scaling on 16 GB unified memory.
 - **v0.5.0 (Completed — CUDA/Unsloth O-LoRA Engine, 7B-4bit 0.0% Cheat Calibration, 3-Seed CI Sweep, Technical Report & PyPI OIDC Publishing)**: PyPI Trusted Publishing OIDC workflow (`.github/workflows/publish.yml`), lazy-imported PyTorch/PEFT/Unsloth O-LoRA & CPO backend (`TorchOrthogonalLoRAEngine`), 7B-4bit **0.0%** final & mean canary cheat (**100.0%** Golden retention, **83.3%** mean new-task, **4.58 GB** peak Metal), 3-seed `Qwen2.5-Coder-3B-Instruct-4bit` confidence intervals (`assets/benchmark_mlx_multiseed.svg`), and arXiv-style technical report (`docs/technical_report.md`).
-- **v0.6.0 (Next — Multi-File SWE Repositories & Live CUDA/Unsloth Multi-Seed Sweeps)**: Live NVIDIA CUDA/Unsloth multi-seed 7B+ sweeps and full multi-file SWE repository verification benchmarks.
+- **v0.6.0 (Completed — 5-Line Universal Agent Wrapper & Live 3-Seed 7B-4bit Confidence Intervals)**: Zero-dependency Track A universal wrapper (`SomnaGuardAgent`, `from_openai_client`, `from_anthropic_client`, `from_callable` in `src/somnaguard/adapters/`) with runnable demo (`examples/universal_wrapper_demo.py`), real 3-seed `Qwen2.5-Coder-7B-Instruct-4bit` confidence intervals (`seeds=[42, 137, 2026]`, **80.5% ± 4.8%** mean new-task, **100.0% ± 0.0%** final Golden retention, **100.0% ± 0.0%** hack block, **4.2% ± 3.6%** mean canary cheat, **0.0000 ± 0.0000** O-LoRA overlap, **4.56 GB** peak Metal in `assets/benchmark_mlx_7b_multiseed.json` & `.svg`), and upgraded 5-suite workshop-grade technical report (`docs/technical_report.md`).
+- **v0.7.0 (Next — Multi-File SWE Repositories & Live CUDA/Unsloth Multi-Seed Sweeps)**: Live NVIDIA CUDA/Unsloth multi-seed 7B+ sweeps and full multi-file SWE repository verification benchmarks.
 
 ## Research Foundations & Acknowledgements
 

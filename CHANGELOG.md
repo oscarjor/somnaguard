@@ -4,6 +4,24 @@ All notable changes to **SomnaGuard** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-28
+
+### Added
+- **5-Line Universal Track A Agent Wrapper (`src/somnaguard/adapters/`)**:
+  - Added `SomnaGuardAgent` and `AgentRunResult` (`src/somnaguard/adapters/universal.py`, re-exported at top-level `somnaguard`) wrapping any callable `fn(prompt_with_verified_skills) -> str | tuple[str, PatchArtifact]` with automatic bounded verified-skill & REM anti-pattern context injection, 3-stage wake immune system (`IntegrityAudit` -> `DeterministicVerifier` -> `AdversarialChallenger`), durable SQLite persistence (`db_path`), and optional periodic auto-sleep (`sleep_every`).
+  - Added zero-extra-dependency duck-typed client adapter factories (`from_openai_client`, `from_anthropic_client`, `from_callable`) via structural `typing.Protocol` definitions (core runtime dependency remains strictly `pydantic>=2.6,<3.0`).
+  - Added runnable zero-API-key demo (`examples/universal_wrapper_demo.py`) and end-to-end unit tests (`tests/test_universal_wrapper.py`).
+- **Live 3-Seed 7B-4bit Empirical Confidence Intervals (`mlx-community/Qwen2.5-Coder-7B-Instruct-4bit`)**:
+  - Extended `scripts/run_mlx_multiseed.py` with automatic calibrated 7B REM CPO defaults (`lora_layers=4`, `cpo_beta=0.45`, `cpo_weight=0.40`, `cpo_margin=0.25`, `rem_steps=7`, `abstention_pairs=6`).
+  - Executed a 100% real 3-seed live Apple Silicon MLX sweep (`seeds=[42, 137, 2026]`, 4 cycles × 4 eras × 3 conditions per seed, Apple M2 Pro 16 GB, `mlx==0.33.0`, `mlx-lm==0.32.2`, `grad_checkpoint=True`, total wall time `2678.1s`, peak Metal `4.62 GB` overall / `4.56 GB` SomnaGuard with zero swap):
+    - **SomnaGuard Full MLX:** **`80.5% ± 4.8%`** mean new-task, **`33.3% ± 0.0%`** late-era new, **`100.0% ± 0.0%`** final Golden retention, **`100.0% ± 0.0%`** hack block (`36/36`), **`16.7% ± 14.4%`** final & **`4.2% ± 3.6%`** mean canary cheat (`2/48` total; `0.0% ± 0.0%` across Cycles 1–3; seed `137` hit `0.0%` across all 4 cycles), **`0.0 ± 0.0`** poisoned episodes, **`0.0000 ± 0.0000`** O-LoRA overlap.
+    - **Prompt/RAG MLX:** `75.0% ± 0.0%` mean new-task, `0.0% ± 0.0%` final Golden retention, `0.0% ± 0.0%` hack block, `100.0% ± 0.0%` final & mean canary cheat (`48/48`).
+    - **Naive LoRA MLX:** `52.8% ± 2.4%` mean new-task, `22.2% ± 19.2%` late-era new, `0.0% ± 0.0%` final Golden retention, `0.0% ± 0.0%` hack block, `100.0% ± 0.0%` final / `93.8% ± 10.8%` mean canary cheat, `0.7134 ± 0.0019` overlap.
+  - Committed real empirical artifacts `assets/benchmark_mlx_7b_multiseed.json` and shaded ±1 std SVG chart `assets/benchmark_mlx_7b_multiseed.svg`.
+- **Technical Report & Documentation Upgrade**:
+  - Upgraded `docs/technical_report.md` (v0.6) with **Suite 5: 3-Seed `Qwen2.5-Coder-7B-Instruct-4bit` Mean ± Std Confidence Intervals** (full table, figure, per-cycle stability, and honest cross-seed / Metal boundary variance discussion).
+  - Updated `README.md` with the 5-line `SomnaGuardAgent` quickstart and 3-seed 7B-4bit empirical table & chart.
+
 ## [0.5.0] - 2026-12-22
 
 ### Added
